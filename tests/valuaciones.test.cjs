@@ -223,3 +223,29 @@ test('el gráfico de Rendimiento va mes a mes y suma el valor de mercado de cada
   assert.equal(line.options.plugins.tooltip.callbacks.title([{dataIndex:4}]), 'Mayo de 2026');
   assert.match(app.element('line-title').textContent, /valor de mercado en el tiempo/);
 });
+
+test('la tabla de costos muestra valor y ganancia por ETF con el último mes guardado', async () => {
+  const app = await loadApp([
+    fixture({monto:1000}),
+    fixture({tipo:'compra', etf:'VOO', monto:400, acciones:1, fecha:'02/01/2026'}),
+    fixture({tipo:'compra', etf:'VXUS', monto:200, acciones:2, fecha:'03/01/2026'}),
+  ]);
+  let html = app.element('costos-body').innerHTML;
+  assert.doesNotMatch(html, /Ganancia/);
+  assert.equal(app.element('costos-titulo').textContent, 'Costo promedio y tipo de cambio');
+  llenar(app, '2026-12', {VOO:450, VXUS:180, VWO:0, XLE:0, GLDM:0, VNQ:25});
+  await app.run('guardarValores()');
+  html = app.element('costos-body').innerHTML;
+  assert.match(app.element('costos-titulo').textContent, /Ganancia por ETF/);
+  const fila = e => html.split('<tr>').find(f => f.includes('>' + e + '<'));
+  assert.match(fila('VOO'), /\$450\.00/);
+  assert.match(fila('VOO'), /\+\$50\.00<br><span[^>]*>\+12\.5%/);
+  assert.match(fila('VXUS'), /-\$20\.00<br><span[^>]*>-10\.0%/);
+  // Un ETF con valor pero sin compras con acciones muestra su valor sin inventar ganancia.
+  assert.match(fila('VNQ'), /\$25\.00<\/td><td class="right mono dim">—/);
+  assert.equal(fila('VWO'), undefined);
+  // Total: costo 600, valor 655.
+  assert.match(fila('Total'), /\$600\.00.*\$655\.00.*\+\$55\.00/);
+  assert.match(html, /Valor según Racional en diciembre de 2026/);
+  assert.match(html, /Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos/);
+});

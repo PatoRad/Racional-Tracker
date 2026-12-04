@@ -217,6 +217,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
   .stat-row.minor{grid-template-columns:1fr 1fr}
   .stat-row.minor .stat:last-child:nth-child(odd){grid-column:1/-1}
   #costos-body th,#costos-body td{padding:9px 6px;font-size:12px}
+  #costos-body .col-prom{display:none}
 }
 </style>
 </head>
@@ -318,7 +319,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       ℹ Sin compras registradas — mostrando asignación objetivo
     </div>
     <div class="card" id="costos-card">
-      <div class="card-title">Costo promedio y tipo de cambio</div>
+      <div class="card-title" id="costos-titulo">Costo promedio y tipo de cambio</div>
       <div id="costos-body"></div>
     </div>
     <div class="card">
@@ -1280,17 +1281,35 @@ function renderCostos() {
   const body = document.getElementById('costos-body');
   if (!body) return;
   const { res, sinAcc } = calcCostoPromedio();
-  const etfs = Object.keys(ETF_TARGET).filter(e => res[e] && res[e].acc > 0);
+  // Con un mes guardado, cada ETF compara su valor según Racional con lo pagado por las acciones que tiene.
+  const ultimo = valuaciones[valuaciones.length-1], mercado = ultimo && totalValuacion(ultimo) > 0 ? ultimo.valores : null;
+  const etfs = Object.keys(ETF_TARGET).filter(e => (res[e] && res[e].acc > 0) || (mercado && mercado[e] > 0));
+  const ganancia = (valor, costo) => {
+    const g = valor - costo, color = g >= 0 ? 'var(--green)' : 'var(--red)';
+    return '<td class="right mono" style="color:' + color + '">' + (g >= 0 ? '+' : '-') + fmtU(Math.abs(g)) +
+      (costo > 0 ? '<br><span style="font-size:10.5px">' + (g >= 0 ? '+' : '') + (g / costo * 100).toFixed(1) + '%</span>' : '') + '</td>';
+  };
+  document.getElementById('costos-titulo').textContent = mercado ? 'Ganancia por ETF, costo y tipo de cambio' : 'Costo promedio y tipo de cambio';
   let html = '';
   if (etfs.length) {
-    html += '<div class="tbl-wrap" style="margin-bottom:12px"><table><thead><tr><th>ETF</th><th class="right">Acciones</th><th class="right">Costo</th><th class="right">Prom./acc.</th></tr></thead><tbody>' +
+    let totalCosto = 0, totalValor = 0;
+    html += '<div class="tbl-wrap" style="margin-bottom:12px"><table><thead><tr><th>ETF</th><th class="right">Acciones</th><th class="right">Costo</th><th class="right col-prom">Prom./acc.</th>' +
+      (mercado ? '<th class="right">Valor</th><th class="right">Ganancia</th>' : '') + '</tr></thead><tbody>' +
       etfs.map(e => {
-        const x = res[e];
+        const x = res[e] && res[e].acc > 0 ? res[e] : null, valor = mercado ? mercado[e] || 0 : 0;
+        if (x) totalCosto += x.costo;
+        totalValor += valor;
         return '<tr><td class="mono" style="color:' + ETF_COLORS[e] + ';font-weight:600">' + e + '</td>' +
-          '<td class="right mono dim">' + x.acc.toFixed(8).replace(/0+$/, '').replace(/\.$/, '') + '</td>' +
-          '<td class="right mono">' + fmtU(x.costo) + '</td>' +
-          '<td class="right mono">' + fmtU(x.costo / x.acc) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
+          '<td class="right mono dim">' + (x ? x.acc.toFixed(8).replace(/0+$/, '').replace(/\.$/, '') : '—') + '</td>' +
+          '<td class="right mono">' + (x ? fmtU(x.costo) : '—') + '</td>' +
+          '<td class="right mono col-prom">' + (x ? fmtU(x.costo / x.acc) : '—') + '</td>' +
+          (mercado ? '<td class="right mono">' + fmtU(valor) + '</td>' + (x ? ganancia(valor, x.costo) : '<td class="right mono dim">—</td>') : '') + '</tr>';
+      }).join('') +
+      (mercado ? '<tr><td style="font-weight:600">Total</td><td></td><td class="right mono">' + fmtU(totalCosto) + '</td><td class="col-prom"></td>' +
+        '<td class="right mono">' + fmtU(totalValor) + '</td>' + ganancia(totalValor, totalCosto) + '</tr>' : '') +
+      '</tbody></table></div>';
+    if (mercado) html += '<div style="font-size:11.5px;color:var(--faint);margin-bottom:12px">Valor según Racional en ' + nombreMes(ultimo.mes) +
+      '. La ganancia compara ese valor con lo que pagaste por las acciones que tienes (costo promedio). Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos. Es para seguimiento: la estrategia nunca vende.</div>';
   } else {
     html += '<div class="dim" style="margin-bottom:12px">Registra compras con el campo "Acciones" para ver el costo promedio.</div>';
   }

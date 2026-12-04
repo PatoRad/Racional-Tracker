@@ -155,7 +155,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
 .stat-row.minor{grid-template-columns:repeat(auto-fit,minmax(110px,1fr))}
 .stat-row.minor .stat{padding:10px 12px}
 .stat-row.minor .stat-val{font-size:14px}
-#prox-card{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold-dim)}
 @media(max-width:600px){
   .stat.hero{padding:14px 6px}
   .stat.hero .stat-val{font-size:16px}
@@ -234,14 +233,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
 
   <!-- PORTAFOLIO -->
   <div id="sec-portafolio" class="section on">
-    <div class="card" id="prox-card">
-      <div class="card-title">Este mes, todo el aporte a</div>
-      <div id="prox-body"></div>
-      <div class="meta-input-row" style="justify-content:center;margin:12px 0 0">
-        <label>Monto a comprar (USD, opcional)</label>
-        <input type="number" id="prox-monto" placeholder="ej: 26.00" min="0" step="0.01" oninput="renderProximoAporte()"/>
-      </div>
-    </div>
     <div class="etf-list" id="etf-list"></div>
     <div id="portafolio-nota" style="display:none;font-size:12px;color:var(--muted);margin:-12px 0 16px;padding:0 4px">
       ℹ Sin compras registradas — mostrando asignación objetivo
@@ -472,7 +463,7 @@ function puedeEditar() {
 }
 function limpiarVistaPrivada() {
   records = []; closeModal();
-  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','prox-monto','valor-actual-inp']) {
+  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','valor-actual-inp']) {
     document.getElementById(id).value = '';
   }
   document.getElementById('form-wrap').style.display = 'none';
@@ -963,35 +954,6 @@ function calcEtfReal() {
   return { pcts, compras: posicion, totalCompras, acciones };
 }
 
-function renderProximoAporte() {
-  const body = document.getElementById('prox-body');
-  if (!body) return;
-  const { compras, totalCompras, pcts } = calcEtfReal();
-  if (totalCompras <= 0) {
-    body.innerHTML = '<div class="dim">Registra compras para calcular la brecha contra el objetivo.</div>';
-    return;
-  }
-  const brechas = Object.keys(ETF_TARGET)
-    .map(e => ({ e, gap: ETF_TARGET[e] - pcts[e] }))
-    .sort((a, b) => b.gap - a.gap);
-  const top = brechas[0];
-  const col = ETF_COLORS[top.e];
-  const monto = parseFloat(document.getElementById('prox-monto').value) || 0;
-  let extra = '';
-  if (monto > 0) {
-    const nuevo = ((compras[top.e] || 0) + monto) / (totalCompras + monto) * 100;
-    extra = '<div class="dim" style="margin-top:6px">Con ' + fmtU(monto) + ' pasaría de ' + pcts[top.e].toFixed(1) + '% a <span class="mono" style="color:var(--text)">' + nuevo.toFixed(1) + '%</span> (objetivo ' + ETF_TARGET[top.e].toFixed(1) + '%)</div>';
-  }
-  const resto = brechas.slice(1, 3).map(b =>
-    '<span class="mono" style="color:' + ETF_COLORS[b.e] + '">' + b.e + '</span> <span class="dim">' + (b.gap >= 0 ? '+' : '') + b.gap.toFixed(1) + 'pp</span>'
-  ).join(' &nbsp;·&nbsp; ');
-  body.innerHTML =
-    '<div class="mono" style="font-size:26px;font-weight:600;color:' + col + '">' + top.e + '</div>' +
-    '<div class="dim">' + ETF_NAMES[top.e] + ' · le faltan <span class="mono" style="color:var(--text)">' + top.gap.toFixed(1) + 'pp</span> para su objetivo</div>' +
-    extra +
-    '<div style="margin-top:10px;font-size:12px"><span class="dim">Siguientes: </span>' + resto + '</div>';
-}
-
 function calcCostoPromedio() {
   const res = {};
   let sinAcc = 0;
@@ -1093,7 +1055,6 @@ function renderPortafolio() {
 
   const nota = document.getElementById('portafolio-nota');
   if(nota) nota.style.display = hayCompras ? 'none' : 'block';
-  renderProximoAporte();
   renderCostos();
 }
 

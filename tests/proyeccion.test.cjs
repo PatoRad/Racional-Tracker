@@ -37,3 +37,29 @@ test('tipo de cambio inválido avisa y no muestra tabla; cerrar sesión limpia l
   assert.equal(app.element('proy-tabla').innerHTML, '');
   assert.equal(app.element('proy-nota').textContent, '');
 });
+
+test('constancia: racha de meses seguidos, mes en curso pendiente y meses sin depósito', async () => {
+  const dep = f => fixture({fecha:f});
+  // Depósitos ene-feb 2026, falta mar, abr-nov 2026; diciembre aún no llega.
+  const fechas = ['27/01/2026','27/02/2026','27/04/2026','27/05/2026','27/06/2026','27/07/2026','27/08/2026','27/09/2026','27/10/2026','03/11/2026','27/11/2026'];
+  const app = await loadApp(fechas.map(dep));
+  const c = JSON.parse(JSON.stringify(app.run('constancia(new Date(2026,11,4))')));
+  assert.equal(c.racha, 8);            // abr..nov, diciembre pendiente no la corta
+  assert.equal(c.conDeposito, 10);     // meses distintos (nov tiene 2 depósitos)
+  assert.equal(c.total, 11);           // ene..nov
+  assert.equal(c.ultimos.length, 12);
+  assert.deepEqual(c.ultimos.map(u => u.si).join(''), [true,true,false,true,true,true,true,true,true,true,true,false].join(''));
+  // Con el depósito de diciembre la racha y el total suman uno.
+  const c2 = JSON.parse(JSON.stringify(app.run("records.push(" + JSON.stringify({...dep('27/12/2026'), id:'synthetic-dic00', orden:99}) + "); constancia(new Date(2026,11,28))")));
+  assert.equal(c2.racha, 9);
+  assert.equal(c2.total, 12);
+  // Un mes sin depósito en el pasado corta la racha.
+  assert.equal(JSON.parse(JSON.stringify(app.run('constancia(new Date(2027,2,5))'))).racha, 0);
+});
+
+test('constancia: la tarjeta muestra 12 meses y el resumen', async () => {
+  const app = await loadApp([fixture({fecha:'27/11/2026'})]);
+  assert.equal((app.element('const-meses').innerHTML.match(/class="const-mes/g) || []).length, 12);
+  assert.match(app.element('const-nota').textContent, /Racha actual: \d+ mes/);
+  assert.match(app.element('const-nota').textContent, /desde noviembre de 2026/);
+});

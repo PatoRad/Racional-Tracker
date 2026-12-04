@@ -95,6 +95,11 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 .val-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid var(--border);font-size:12.5px}
 .val-row .val-mes{flex:1}
 .val-row .val-mes::first-letter{text-transform:uppercase}
+.const-meses{display:grid;grid-template-columns:repeat(12,1fr);gap:5px;margin-bottom:10px}
+.const-mes{text-align:center;font-size:10px;color:var(--muted)}
+.const-mes i{display:block;height:22px;border-radius:5px;border:1px solid var(--border);margin-bottom:3px}
+.const-mes.si i{background:var(--gold);border-color:var(--gold)}
+.const-mes.pend i{border-style:dashed;border-color:var(--gold)}
 .proy-tabla{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:12.5px}
 .proy-tabla th{font-size:11px;font-weight:500;color:var(--muted);text-align:right;padding:6px 8px;border-bottom:1px solid var(--border)}
 .proy-tabla td{font-family:'JetBrains Mono',monospace;text-align:right;padding:7px 8px;border-bottom:1px solid var(--border)}
@@ -445,6 +450,11 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div style="position:relative;height:220px">
         <canvas id="line-canvas" role="img" aria-label="Evolución en el tiempo"></canvas>
       </div>
+    </div>
+    <div class="card val-card" id="const-card">
+      <div class="card-title">Constancia de aportes</div>
+      <div class="const-meses" id="const-meses" role="img"></div>
+      <div class="val-nota" id="const-nota"></div>
     </div>
     <div class="card val-card" id="proy-card">
       <div class="card-title">Proyección a largo plazo</div>
@@ -1367,6 +1377,34 @@ function calcXIRR() {
   return { rate: (lo + hi) / 2 * 100, dias: Math.round(dias), fin, mercado: m };
 }
 
+// Constancia: meses con al menos un depósito. La racha cuenta meses seguidos hacia atrás; el mes en
+// curso suma si ya tiene depósito y, si aún no llega (llega cerca del día 27), no la corta.
+function constancia(hoy = new Date()) {
+  const meses = new Set(records.filter(r => r.tipo === 'aporte').map(r => { const [, m, y] = r.fecha.split('/'); return y + '-' + m; }));
+  const clave = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
+  const actual = clave(hoy);
+  let racha = 0;
+  const d = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
+  if (!meses.has(actual)) d.setMonth(d.getMonth() - 1);
+  while (meses.has(clave(d))) { racha++; d.setMonth(d.getMonth() - 1); }
+  const ultimos = [];
+  for (let i = 11; i >= 0; i--) { const x = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1); ultimos.push({mes: clave(x), si: meses.has(clave(x))}); }
+  const primero = [...meses].sort()[0] || null;
+  let total = 0;
+  if (primero) { const [py, pm] = primero.split('-').map(Number); total = (hoy.getFullYear() - py) * 12 + hoy.getMonth() + 1 - pm + (meses.has(actual) ? 1 : 0); }
+  return {racha, ultimos, actual, conDeposito: meses.size, total, primero};
+}
+function renderConstancia() {
+  const cont = document.getElementById('const-meses'), nota = document.getElementById('const-nota');
+  if (!records.some(r => r.tipo === 'aporte')) { cont.innerHTML = ''; nota.textContent = ''; return; }
+  const c = constancia(), corto = mes => new Date(Number(mes.slice(0,4)), Number(mes.slice(5)) - 1, 1).toLocaleDateString('es-CL', {month:'short'}).replace('.', '');
+  cont.innerHTML = c.ultimos.map(u => '<div class="const-mes' + (u.si ? ' si' : u.mes === c.actual ? ' pend' : '') + '" title="' + nombreMes(u.mes) +
+    (u.si ? ': con depósito' : u.mes === c.actual ? ': depósito pendiente' : ': sin depósito') + '"><i></i>' + corto(u.mes) + '</div>').join('');
+  cont.ariaLabel = 'Depósitos de los últimos 12 meses: ' + c.ultimos.filter(u => u.si).length + ' de 12';
+  nota.textContent = 'Racha actual: ' + c.racha + (c.racha === 1 ? ' mes seguido' : ' meses seguidos') + ' aportando. ' +
+    c.conDeposito + ' de ' + c.total + ' meses con depósito desde ' + nombreMes(c.primero) + '.';
+}
+
 // Proyección de largo plazo: valor actual + aporte mensual, capitalizando mes a mes a tasas anuales fijas.
 const PROY_TASAS = [4, 6, 8], PROY_ANOS = [10, 25, 40], PROY_APORTE_CLP = 50000;
 function proyectar(inicial, mensual, tasaAnual, anos) {
@@ -1450,6 +1488,7 @@ function renderRendimiento() {
     document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
   } else { pw.style.display='none'; }
   renderProyeccion();
+  renderConstancia();
 
   if(lineChart){lineChart.destroy();lineChart=null;}
   const movs = [...records].filter(r=>['aporte','retiro','rendimiento','dividendo','comision'].includes(r.tipo))

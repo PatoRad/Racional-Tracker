@@ -758,13 +758,23 @@ function toggleForm() {
 
 function refresh() { updateKPIs(); renderTabla(); renderPortafolio(); renderRendimiento(); }
 
+// Única fórmula del valor estimado (no es valor de mercado):
+// aportes - retiros + rendimiento + dividendos - comisiones.
+// La rentabilidad simple se mide sobre el capital neto (aportes - retiros).
+function totales(lista = records) {
+  const sum = t => lista.filter(r=>r.tipo===t).reduce((s,r)=>s+r.monto,0);
+  const aportes = sum('aporte'), retiros = sum('retiro'), comis = sum('comision');
+  const rendPrecio = sum('rendimiento'), dividendos = sum('dividendo');
+  const rend = rendPrecio + dividendos;
+  const valorBruto = aportes - retiros + rend - comis;
+  const capitalNeto = aportes - retiros;
+  return {aportes, retiros, comis, rendPrecio, dividendos, rend, capitalNeto, valorBruto,
+    valor: Math.max(0, valorBruto), pct: capitalNeto > 0 ? rend/capitalNeto*100 : 0};
+}
+
 function updateKPIs() {
-  const sum = t => records.filter(r=>r.tipo===t).reduce((s,r)=>s+r.monto,0);
-  const aportes = sum('aporte'), rend = sum('rendimiento') + sum('dividendo');
-  const retiros = sum('retiro'), comis = sum('comision');
+  const {aportes, rend, comis, valor, pct} = totales();
   const nA = records.filter(r=>r.tipo==='aporte').length;
-  const valor = Math.max(0, aportes - retiros + rend - comis);
-  const pct = aportes > 0 ? rend/aportes*100 : 0;
   document.getElementById('ki').textContent    = fmtU(aportes);
   document.getElementById('ki-sub').textContent = nA + ' depósito' + (nA!==1?'s':'');
   document.getElementById('kr').textContent    = (rend>=0?'+':'')+fmtSignedU(rend);
@@ -1094,8 +1104,7 @@ function calcXIRR() {
     else if (r.tipo === 'retiro') flujos.push({ t: parseFechaHora(r), v: r.monto });
   });
   if (!flujos.length) return null;
-  const sum = t => records.filter(r => r.tipo === t).reduce((s, r) => s + r.monto, 0);
-  const valor = Math.max(0, sum('aporte') - sum('retiro') + sum('rendimiento') + sum('dividendo') - sum('comision'));
+  const { valor } = totales();
   const fin = new Date(Math.max(...records.map(r => parseFechaHora(r).getTime())));
   if (isNaN(fin.getTime())) return null;
   flujos.push({ t: fin, v: valor });
@@ -1114,12 +1123,7 @@ function calcXIRR() {
 }
 
 function renderRendimiento() {
-  const sum = t => records.filter(r=>r.tipo===t).reduce((s,r)=>s+r.monto,0);
-  const aportes = sum('aporte'), rendPrecio = sum('rendimiento'), dividendos = sum('dividendo');
-  const rend = rendPrecio + dividendos;
-  const retiros = sum('retiro'), comis = sum('comision');
-  const valor = Math.max(0, aportes-retiros+rend-comis);
-  const pct = aportes>0?(rend/aportes*100):0;
+  const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
 
   const xirr = calcXIRR();
   const card = (x, cls) => `<div class="stat ${cls}"><div class="stat-label">${x.label}</div><div class="stat-val" style="color:${x.color}">${x.val}</div></div>`;
@@ -1193,10 +1197,8 @@ function registrarRendimientoAuto() {
   const inp = document.getElementById('valor-actual-inp');
   const nuevoValor = parseFloat(inp.value);
   if (!Number.isFinite(nuevoValor) || nuevoValor < 0 || nuevoValor > 1e12) { alert('Ingresa el valor actual de tu portafolio en Racional.'); return; }
-  const sum = t => records.filter(r=>r.tipo===t).reduce((s,r)=>s+r.monto,0);
-  const aportes = sum('aporte'), rend = sum('rendimiento') + sum('dividendo'), retiros = sum('retiro'), comis = sum('comision');
-  const valorActualCalc = Math.max(0, aportes - retiros + rend - comis);
-  const delta = Math.round((nuevoValor - valorActualCalc) * 100) / 100;
+  // Se compara contra el valor sin truncar en cero para que, tras el ajuste, el valor estimado sea exactamente el ingresado.
+  const delta = Math.round((nuevoValor - totales().valorBruto) * 100) / 100;
   if (delta === 0) { setSt('Sin cambios en el rendimiento', 'var(--muted)', 2500); return; }
   const ajuste = {tipo:'rendimiento', monto: delta, desc: 'Ajuste automático (valor Racional: '+fmtU(nuevoValor)+')', fecha: hoy(), clp:0, tc:0, etf:''};
   if (!validarMovimiento(ajuste)) { alert('El ajuste supera los límites permitidos. Revisa el valor y tus movimientos.'); return; }

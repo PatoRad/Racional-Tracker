@@ -427,17 +427,9 @@ tr:hover td{background:rgba(255,255,255,.02)}
 
   <!-- RENDIMIENTO -->
   <div id="sec-rendimiento" class="section">
-    <div class="card" id="valor-actual-card">
-      <div class="card-title">Registrar valor actual del portafolio</div>
-      <div class="form-row" style="margin-bottom:0;padding:0;border:none;background:none">
-        <div class="field">
-          <label>Valor actual en Racional (USD)</label>
-          <input type="number" id="valor-actual-inp" placeholder="ej: 350.00" min="0" step="0.01" style="width:150px"/>
-        </div>
-        <button class="btn-add" onclick="registrarRendimientoAuto()">Registrar</button>
-      </div>
-      <div style="font-size:11.5px;color:var(--faint);margin-top:10px;line-height:1.5">Copia el valor total que te muestra la app de Racional y la diferencia contra lo aportado se calcula y se registra sola como Rendimiento — no necesitas hacer la resta a mano.</div>
-    </div>
+    <div class="val-aviso" id="valor-actual-nota">El valor de tu portafolio se registra una vez al mes en
+      <a href="#" onclick="go('portafolio', document.querySelectorAll('#menu .tab[data-sec=portafolio]')[0]); return false" style="color:var(--gold)">Portafolio → Valores de mercado</a>,
+      con el "Valor Inversión" de cada ETF en Racional. Ya no se crean ajustes de rendimiento.</div>
     <div class="meta-input-row">
       <label>Meta de portafolio (USD)</label>
       <input type="number" id="meta-inp" placeholder="ej: 5000" oninput="guardarMeta()"/>
@@ -557,7 +549,7 @@ function puedeEditar() {
 }
 function limpiarVistaPrivada() {
   records = []; closeModal();
-  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','valor-actual-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ','proy-clp','proy-tc']) {
+  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ','proy-clp','proy-tc']) {
     document.getElementById(id).value = '';
   }
   valuaciones = []; valuacionesUid = null;
@@ -1575,22 +1567,6 @@ function renderRendimiento() {
       }
     });
   }
-}
-
-function registrarRendimientoAuto() {
-  if (!puedeEditar()) return;
-  const inp = document.getElementById('valor-actual-inp');
-  const nuevoValor = parseFloat(inp.value);
-  if (!Number.isFinite(nuevoValor) || nuevoValor < 0 || nuevoValor > 1e12) { alert('Ingresa el valor actual de tu portafolio en Racional.'); return; }
-  // Se compara contra el valor sin truncar en cero para que, tras el ajuste, el valor estimado sea exactamente el ingresado.
-  const delta = Math.round((nuevoValor - totales().valorBruto) * 100) / 100;
-  if (delta === 0) { setSt('Sin cambios en el rendimiento', 'var(--muted)', 2500); return; }
-  const ajuste = {tipo:'rendimiento', monto: delta, desc: 'Ajuste automático (valor Racional: '+fmtU(nuevoValor)+')', fecha: hoy(), clp:0, tc:0, etf:''};
-  if (!validarMovimiento(ajuste)) { alert('El ajuste supera los límites permitidos. Revisa el valor y tus movimientos.'); return; }
-  records.push(ajuste);
-  save(); refresh();
-  inp.value = '';
-
 }
 
 // SheetJS (unos 315 KB comprimidos) se descarga solo al exportar Excel, desde el mismo origen

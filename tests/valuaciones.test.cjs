@@ -95,21 +95,29 @@ test('al iniciar sesión carga el historial ordenado e ignora documentos inváli
   assert.equal(app.element('v-VOO').value, 420);
 });
 
-test('el formulario parte en el mes en curso y avisa si faltan sus valores', async () => {
+test('el formulario parte en el mes en curso', async () => {
   const app = await loadApp([fixture()]);
-  const actual = app.run('mesActual()');
   app.db.data.set(VAL+'2020-01', {fecha:new FakeTimestamp(new Date(Date.UTC(2020,0,31))), valores});
   await app.run('cargarValuaciones(true)');
-  assert.equal(app.element('v-mes').value, actual);
+  assert.equal(app.element('v-mes').value, app.run('mesActual()'));
   assert.equal(app.element('v-VOO').value, '');
-  const html = app.element('valores-resumen').innerHTML;
-  assert.match(html, /class="val-aviso"/);
-  assert.ok(html.includes('Falta ingresar los valores de <b>' + app.run('nombreMes(mesActual())') + '</b>'));
-  assert.match(html, /con los de enero de 2020/);
-  // Al guardar el mes en curso el aviso desaparece.
-  llenar(app, actual, valores);
-  await app.run('guardarValores()');
-  assert.doesNotMatch(app.element('valores-resumen').innerHTML, /val-aviso/);
+});
+
+test('desde el día 27 pide actualizar los valores si son de antes del depósito', async () => {
+  const app = await loadApp([fixture()]);
+  const aviso = (y, m, d) => app.run('avisoValores(new Date(' + y + ',' + (m - 1) + ',' + d + '))');
+  assert.equal(aviso(2026, 12, 28), '');  // sin valores guardados no avisa (la tarjeta ya invita a ingresarlos)
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,4))), valores});
+  await app.run('cargarValuaciones(true)');
+  assert.equal(aviso(2026, 12, 26), '');
+  assert.match(aviso(2026, 12, 27), /class="val-aviso"[\s\S]*<b>diciembre de 2026<\/b>[\s\S]*del 04\/12\/2026/);
+  assert.equal(aviso(2027, 1, 10), '');
+  assert.match(aviso(2027, 1, 28), /<b>enero de 2027<\/b>/);
+  // Valores guardados el día del depósito o después: no avisa.
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,27))), valores});
+  await app.run('cargarValuaciones(true)');
+  assert.equal(aviso(2026, 12, 28), '');
+  assert.match(aviso(2027, 1, 27), /del 27\/12\/2026/);
 });
 
 test('eliminar un mes borra solo esa valuación tras confirmar', async () => {

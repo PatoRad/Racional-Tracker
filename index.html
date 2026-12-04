@@ -726,6 +726,19 @@ async function cargarValuaciones(forzar = false) {
     if (store.uid === uid) { valuacionesUid = null; document.getElementById('valores-resumen').innerHTML = '<p class="val-nota" style="color:var(--red)">No se pudieron cargar los valores mensuales. Recarga la página para reintentar.</p>'; }
   } finally { cargandoValuaciones = false; }
 }
+// El depósito automático llega cerca del día 27 y la compra se hace ese día o el siguiente.
+// Desde ese día, si no hay valores guardados después del depósito, se pide actualizarlos antes de comprar.
+const DIA_DEPOSITO = 27;
+function avisoValores(hoy = new Date()) {
+  if (!valuaciones.length || hoy.getDate() < DIA_DEPOSITO) return '';
+  const mes = hoy.getFullYear() + '-' + String(hoy.getMonth()+1).padStart(2,'0');
+  const ultimaFecha = valuaciones.reduce((max, v) => v.fecha > max ? v.fecha : max, '');
+  if (ultimaFecha >= mes + '-' + DIA_DEPOSITO) return '';
+  const [y,m,d] = ultimaFecha.split('-');
+  return '<div class="val-aviso" role="status">Ya debería haber llegado tu depósito del día ' + DIA_DEPOSITO +
+    '. Antes de comprar, actualiza los valores de <b>' + nombreMes(mes) + '</b> con el "Valor Inversión" de Racional' +
+    ' (los últimos guardados son del ' + d + '/' + m + '/' + y + ').</div>';
+}
 function llenarValores() {
   const inp = document.getElementById('v-mes');
   // Por defecto el mes en curso: si ya tiene valores se muestran; si no, el formulario queda listo para ingresarlos.
@@ -772,10 +785,7 @@ function renderValores() {
   const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
   const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
   const rec = recomendarCompra(ultimo.valores);
-  // Recordatorio: si el último mes guardado es anterior al mes en curso, los números pueden estar desactualizados.
-  const aviso = ultimo.mes < mesActual() ? '<div class="val-aviso" role="status">Falta ingresar los valores de <b>' + nombreMes(mesActual()) +
-    '</b>. Mientras tanto, todo se calcula con los de ' + nombreMes(ultimo.mes) + '.</div>' : '';
-  resumen.innerHTML = aviso + '<div class="val-kpis">' +
+  resumen.innerHTML = avisoValores() + '<div class="val-kpis">' +
     '<div class="val-kpi"><span>Valor de mercado · ' + nombreMes(ultimo.mes) + '</span><b>' + fmtU(total) + '</b></div>' +
     '<div class="val-kpi"><span>Capital neto aportado</span><b>' + fmtSignedU(capital) + '</b></div>' +
     '<div class="val-kpi"><span>Ganancia real</span><b style="color:' + color + '">' + (gan >= 0 ? '+' : '-') + fmtU(gan) + ganPct + '</b></div>' +

@@ -14,7 +14,8 @@ personales, montos reales, respaldos, tokens ni credenciales.
   conflictos; carga paginada de 500 en 500. Respaldo local en localStorage por proyecto y UID
 - Valores de mercado mensuales: `valuaciones/{AAAA-MM}` = `{fecha, valores}` (USD por ETF, copiados
   de Racional), aparte de los movimientos y sin `revision`. La tarjeta de Portafolio muestra valor
-  de mercado, ganancia real y el ETF con mayor brecha (`recomendarCompra`)
+  de mercado, ganancia real y el ETF con mayor brecha (`recomendarCompra`;
+  con menos de 1 punto de diferencia gana el de menor peso, igual que la skill `rebalanceo-mensual`)
 - `app-config.js`: config pública de App Check (nunca poner secretos aquí)
 - `access-check.js`, `storage-probe.js`, `verificar-*.html`, `probar-guardado.html`:
   diagnóstico; `_config.yml` los excluye del sitio publicado

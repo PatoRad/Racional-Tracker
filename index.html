@@ -91,7 +91,8 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 .val-rec b{color:var(--gold);font-size:15px}
 .val-nota{font-size:11px;color:var(--muted)}
 .val-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid var(--border);font-size:12.5px}
-.val-row .val-mes{flex:1;text-transform:capitalize}
+.val-row .val-mes{flex:1}
+.val-row .val-mes::first-letter{text-transform:uppercase}
 .val-row .val-num{font-family:'JetBrains Mono',monospace;min-width:96px;text-align:right}
 .field label{font-size:11px;font-weight:500;color:var(--muted)}
 .field input,.field select{font-family:'Inter',sans-serif;font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);outline:none}
@@ -682,15 +683,16 @@ function nombreMes(mes) {
   return new Date(y, m-1, 1).toLocaleDateString('es-CL', {month:'long', year:'numeric'});
 }
 const totalValuacion = v => Object.values(v.valores).reduce((s,x) => s + x, 0);
-// Regla del proyecto: todo el aporte va al ETF con mayor brecha positiva (USD) respecto de su objetivo.
+// Regla del proyecto: todo el aporte va al ETF con mayor brecha positiva respecto de su objetivo.
+// Desempate (igual que la skill rebalanceo-mensual): si otros quedan a menos de 1 punto de la
+// mayor brecha, gana el de menor peso actual en la cartera.
 function recomendarCompra(valores) {
   const etfs = Object.keys(ETF_TARGET), total = etfs.reduce((s,e) => s + (valores[e] || 0), 0);
-  let mejor = null;
-  for (const e of etfs) {
-    const brecha = ETF_TARGET[e] / 100 * total - (valores[e] || 0);
-    if (brecha > 0.005 && (!mejor || brecha > mejor.brecha)) mejor = {etf:e, brecha, pct: total > 0 ? (valores[e] || 0) / total * 100 : 0};
-  }
-  return mejor;
+  const candidatos = etfs.map(e => ({etf:e, brecha: ETF_TARGET[e] / 100 * total - (valores[e] || 0),
+    pct: total > 0 ? (valores[e] || 0) / total * 100 : 0})).filter(c => c.brecha > 0.005);
+  if (!candidatos.length) return null;
+  const puntos = c => ETF_TARGET[c.etf] - c.pct, max = Math.max(...candidatos.map(puntos));
+  return candidatos.filter(c => max - puntos(c) < 1).reduce((a, b) => b.pct < a.pct ? b : a);
 }
 // Capital neto (depósitos - retiros) registrado hasta el último día del mes.
 function capitalNetoAl(mes) {

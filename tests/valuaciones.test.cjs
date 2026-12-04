@@ -242,4 +242,5 @@ test('la tabla de costos muestra valor y ganancia por ETF con el último mes gua
   // Total: costo 600, valor 655.
   assert.match(fila('Total'), /\$600\.00.*\$655\.00.*\+\$55\.00/);
   assert.match(html, /Valor según Racional en diciembre de 2026/);
+  assert.match(html, /Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos/);
 });

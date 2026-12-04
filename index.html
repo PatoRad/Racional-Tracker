@@ -1309,7 +1309,7 @@ function renderCostos() {
         '<td class="right mono">' + fmtU(totalValor) + '</td>' + ganancia(totalValor, totalCosto) + '</tr>' : '') +
       '</tbody></table></div>';
     if (mercado) html += '<div style="font-size:11.5px;color:var(--faint);margin-bottom:12px">Valor según Racional en ' + nombreMes(ultimo.mes) +
-      '. La ganancia compara ese valor con lo que pagaste por las acciones que tienes (costo promedio). Es para seguimiento: la estrategia nunca vende.</div>';
+      '. La ganancia compara ese valor con lo que pagaste por las acciones que tienes (costo promedio). Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos. Es para seguimiento: la estrategia nunca vende.</div>';
   } else {
     html += '<div class="dim" style="margin-bottom:12px">Registra compras con el campo "Acciones" para ver el costo promedio.</div>';
   }

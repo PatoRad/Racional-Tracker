@@ -181,3 +181,20 @@ test('XIRR usa el valor de mercado a su fecha e ignora depósitos posteriores', 
   assert.ok(Math.abs(x.dias - 365) <= 1, "días " + x.dias);
   assert.match(app.element('xirr-nota').textContent, /valor de mercado de diciembre de 2026 \(\$1,100\.00/);
 });
+
+test('Portafolio muestra la distribución por valor de mercado y marca el próximo aporte', async () => {
+  const app = await loadApp([fixture({monto:1000}), fixture({tipo:'compra', etf:'VOO', monto:900, acciones:2, desc:'Compra VOO'})]);
+  // Sin valores guardados: por costo (todo en VOO).
+  assert.match(app.element('etf-base').textContent, /costo de compra/);
+  assert.match(app.element('etf-list').innerHTML, />100\.0%</);
+  assert.doesNotMatch(app.element('etf-list').innerHTML, /próximo aporte/);
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  const html = app.element('etf-list').innerHTML;
+  assert.match(app.element('etf-base').textContent, /valor de mercado de diciembre de 2026/);
+  assert.match(app.element('alloc-title').textContent, /valor de mercado vs\. objetivo/);
+  assert.match(html, />38\.0%</);   // VOO 420 / 1105
+  assert.match(html, />16\.3%</);   // VXUS 180 / 1105
+  assert.equal((html.match(/próximo aporte/g) || []).length, 1);
+  assert.match(html.split('etf-row').find(f => f.includes('>VXUS<')), /próximo aporte/);
+});

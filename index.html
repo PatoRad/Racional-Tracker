@@ -54,7 +54,23 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 .kpi-val.g{color:var(--green)}.kpi-val.r{color:var(--red)}.kpi-val.b{color:var(--blue)}.kpi-val.gold{color:var(--gold)}
 .kpi-sub{font-size:11px;color:var(--faint);margin-top:4px;font-family:'JetBrains Mono',monospace}
 
-.tabs{display:flex;gap:2px;margin-bottom:22px;border-bottom:1px solid var(--border)}
+.hdr-left{display:flex;align-items:center;gap:12px}
+.menu-btn{display:inline-flex;align-items:center;gap:8px;color:var(--text)}
+.menu-btn[hidden]{display:none}
+.menu-ico{font-size:16px;line-height:1}
+.drawer{position:fixed;top:0;left:0;bottom:0;width:270px;max-width:85vw;background:var(--surface);border-right:1px solid var(--border);transform:translateX(-100%);transition:transform .25s ease;z-index:60;padding:16px 14px 24px;display:flex;flex-direction:column;gap:2px;overflow-y:auto}
+.drawer.open{transform:none;box-shadow:8px 0 32px rgba(0,0,0,.5)}
+.drawer-head{display:flex;align-items:center;justify-content:space-between;margin:0 0 14px 4px}
+.menu-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:55}
+.menu-overlay[hidden]{display:none}
+.menu-group{font-size:11px;font-weight:600;color:var(--muted);margin:18px 12px 6px}
+.drawer .tab{display:block;width:100%;text-align:left;padding:11px 12px;margin:0;border:none;border-left:2px solid transparent;border-radius:0 var(--radius) var(--radius) 0}
+.drawer .tab:hover{color:var(--text)}
+.drawer .tab.on{color:var(--text);border-left-color:var(--gold);background:var(--bg)}
+.drawer #private-actions{display:flex;flex-direction:column;gap:6px;padding:0 4px}
+.drawer #private-actions[hidden]{display:none}
+.drawer #private-actions .btn{width:100%;text-align:left}
+@media(prefers-reduced-motion:reduce){.drawer{transition:none}}
 .tab{padding:10px 4px;margin-right:22px;font-family:'Source Serif 4',serif;font-size:15px;font-weight:600;cursor:pointer;border:none;background:none;color:var(--faint);border-bottom:2px solid transparent;margin-bottom:-1px;transition:all .15s}
 .tab.on{color:var(--text);border-bottom-color:var(--gold)}
 .section{display:none}.section.on{display:block}
@@ -192,20 +208,36 @@ tr:hover td{background:rgba(255,255,255,.02)}
 <body>
 
 <header>
-  <div class="brand"><div class="brand-mark"></div>Libro</div>
+  <div class="hdr-left">
+    <button class="btn menu-btn" id="menu-btn" onclick="abrirMenu()" aria-controls="menu" aria-expanded="false" aria-label="Abrir menú" hidden><span class="menu-ico" aria-hidden="true">☰</span><span id="menu-actual">Portafolio</span></button>
+    <div class="brand"><div class="brand-mark"></div>Libro</div>
+  </div>
   <div class="hdr-actions">
     <span id="store-status" role="status" aria-live="polite"></span>
     <span id="account-label"></span>
     <button class="btn" id="signout-btn" onclick="cerrarSesion()" hidden>Cerrar sesión</button>
-    <span id="private-actions" hidden>
-    <button class="btn" onclick="exportarJSON()">Exportar JSON</button><button class="btn" onclick="recuperarRespaldo()">Recuperar respaldo</button><button class="btn" onclick="recuperarRespaldo(true)">Respaldo anterior</button>
-
+  </div>
+</header>
+<div class="menu-overlay" id="menu-overlay" onclick="abrirMenu(false)" hidden></div>
+<nav class="drawer" id="menu" aria-label="Menú principal" inert>
+  <div class="drawer-head">
+    <div class="brand"><div class="brand-mark"></div>Libro</div>
+    <button class="btn-del" onclick="abrirMenu(false)" aria-label="Cerrar menú">✕</button>
+  </div>
+  <div class="menu-group">Secciones</div>
+  <button class="tab on" data-sec="portafolio" onclick="go('portafolio',this)">Portafolio</button>
+  <button class="tab" data-sec="aportes" onclick="go('aportes',this)">Aportes</button>
+  <button class="tab" data-sec="rendimiento" onclick="go('rendimiento',this)">Rendimiento</button>
+  <div class="menu-group">Datos y respaldos</div>
+  <span id="private-actions" hidden>
+    <button class="btn" onclick="exportarJSON()">Exportar JSON</button>
     <button class="btn" onclick="document.getElementById('import-file').click()">Importar JSON</button>
     <input type="file" id="import-file" accept="application/json" style="display:none" onchange="importarJSON(event)"/>
     <button class="btn" onclick="exportarExcel()">Exportar Excel</button>
-    </span>
-  </div>
-</header>
+    <button class="btn" onclick="recuperarRespaldo()">Recuperar respaldo</button>
+    <button class="btn" onclick="recuperarRespaldo(true)">Respaldo anterior</button>
+  </span>
+</nav>
 
 <div id="auth-panel" class="main">
   <div class="setup-card">
@@ -246,11 +278,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
     </div>
   </div>
 
-  <div class="tabs">
-    <button class="tab on" onclick="go('portafolio',this)">Portafolio</button>
-    <button class="tab" onclick="go('aportes',this)">Aportes</button>
-    <button class="tab" onclick="go('rendimiento',this)">Rendimiento</button>
-  </div>
 
   <!-- PORTAFOLIO -->
   <div id="sec-portafolio" class="section on">
@@ -528,6 +555,8 @@ async function iniciarServicios() {
         records = state.records;
         document.getElementById('app-main').hidden = !state.uid;
         document.getElementById('private-actions').hidden = !state.uid;
+        document.getElementById('menu-btn').hidden = !state.uid;
+        if (!state.uid) abrirMenu(false);
         document.getElementById('auth-panel').hidden = !!state.uid;
         document.getElementById('sync-actions').hidden = !state.attention;
         document.getElementById('sync-push').hidden = !state.unsynced;
@@ -1120,9 +1149,23 @@ function go(sec, el) {
   document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
   document.getElementById('sec-'+sec).classList.add('on');
   el.classList.add('on');
+  document.getElementById('menu-actual').textContent = el.textContent;
+  abrirMenu(false);
   if(sec==='portafolio')   renderPortafolio();
   if(sec==='rendimiento')  renderRendimiento();
 }
+// Menú lateral corredizo: inert evita que el teclado llegue a los botones con el menú cerrado.
+function abrirMenu(abrir = true) {
+  const menu = document.getElementById('menu'), btn = document.getElementById('menu-btn');
+  if (abrir && btn.hidden) return;
+  menu.classList.toggle('open', abrir);
+  menu.inert = !abrir;
+  document.getElementById('menu-overlay').hidden = !abrir;
+  btn.ariaExpanded = String(abrir);
+  if (abrir) { const actual = document.querySelectorAll('#menu .tab.on')[0]; if (actual) actual.focus(); }
+  else if (menu.contains && menu.contains(document.activeElement)) btn.focus();
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') abrirMenu(false); });
 
 function calcEtfReal() {
   // Estimación por costo remanente; no dispone de precios actuales de mercado.

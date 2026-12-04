@@ -139,3 +139,21 @@ test('index.html declara una CSP que limita scripts, conexiones y frames', () =>
   for (const src of [...html.matchAll(/<script src="(https:[^"]+)"/g)].map(m => new URL(m[1]).origin)) assert.ok(dir('script-src').includes(src), 'script-src permite ' + src);
   assert.ok(dir('connect-src').includes('https://firestore.googleapis.com'));
 });
+
+test('menú lateral: abre, cambia de sección, se cierra y se oculta sin sesión', async () => {
+  const app = await loadApp([fixture()]);
+  assert.equal(app.element('menu-btn').hidden, false);
+  app.run('abrirMenu()');
+  assert.equal(app.element('menu').inert, false);
+  assert.equal(app.element('menu-overlay').hidden, false);
+  assert.equal(app.element('menu-btn').ariaExpanded, 'true');
+  app.element('sec-aportes').classList = {add(){},remove(){},toggle(){},contains(){return false;}};
+  app.run("go('aportes', {textContent:'Aportes', classList:{add(){}}})");
+  assert.equal(app.element('menu-actual').textContent, 'Aportes');
+  assert.equal(app.element('menu').inert, true);
+  assert.equal(app.element('menu-overlay').hidden, true);
+  await app.changeUser(null);
+  assert.equal(app.element('menu-btn').hidden, true);
+  app.run('abrirMenu()');
+  assert.equal(app.element('menu-overlay').hidden, true);
+});

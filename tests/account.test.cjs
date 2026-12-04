@@ -401,3 +401,46 @@ test('si la nube sigue fallando al reintentar se conserva la copia local',async(
   assert.equal(await app.run('recargarDesdeNube()'),false);
   assert.equal(app.run('records.length'),2);assert.equal(app.store.dirty,true);assert.equal(app.element('sync-actions').hidden,false);
 });
+test('cambiar un depósito a compra al editar no conserva CLP ni TC ocultos',async()=>{
+  const app=await loadApp([fixture({clp:25000,tc:950,monto:26.32})]);
+  app.run('openEdit(0)');
+  app.element('m-tipo').value='compra';app.element('m-etf').value='VOO';app.element('m-fecha').value='2026-01-01';
+  app.run('saveEdit()');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[0].tipo'),'compra');assert.equal(app.run('records[0].clp'),0);assert.equal(app.run('records[0].tc'),0);
+  assert.equal(app.run('records[0].etf'),'VOO');
+});
+test('editar un depósito conserva su CLP y TC',async()=>{
+  const app=await loadApp([fixture({clp:25000,tc:950,monto:26.32})]);
+  app.run('openEdit(0)');app.element('m-fecha').value='2026-01-01';
+  app.run('saveEdit()');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[0].clp'),25000);assert.equal(app.run('records[0].tc'),950);
+});
+test('la confirmación de borrado describe el movimiento y cancelar no borra',async()=>{
+  const app=await loadApp([fixture({desc:'Depósito de prueba',monto:26.5})],{confirm:false});
+  app.run('eliminar(0)');
+  const msg=app.calls.confirmations.at(-1);
+  assert.match(msg,/01\/01\/2026/);assert.match(msg,/Depósito/);assert.match(msg,/\$26\.50/);assert.match(msg,/Depósito de prueba/);
+  assert.equal(app.run('records.length'),1);assert.equal(app.mockWrites.length,0);
+});
+test('Excel incluye hora, activo y acciones',async()=>{
+  const app=await loadApp([fixture({tipo:'compra',etf:'VOO',acciones:0.05,monto:26,hora:'10:30',desc:'Compra VOO'})]);
+  const sheets=[];
+  app.context.window.XLSX={utils:{book_new:()=>({}),aoa_to_sheet:rows=>{sheets.push(rows);return rows;},book_append_sheet(){}},writeFile(){}};
+  app.run('exportarExcel()');
+  const [header,row]=sheets[0];
+  assert.deepEqual(JSON.parse(JSON.stringify(header)),['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC']);
+  assert.deepEqual(JSON.parse(JSON.stringify(row)),['01/01/2026','10:30','Compra','Compra VOO','VOO',26,0.05,'','']);
+});
+test('la meta se guarda por cuenta y vuelve al iniciar sesión otra vez',async()=>{
+  const app=await loadApp([fixture()]);
+  app.element('meta-inp').value='5000';app.run('guardarMeta()');
+  await app.changeUser(user('user-b'));
+  assert.equal(app.element('meta-inp').value,'');
+  await app.changeUser(user('user-a'));
+  assert.equal(app.element('meta-inp').value,'5000');
+  app.element('meta-inp').value='';app.run('guardarMeta()');
+  await app.changeUser(user('user-b'));await app.changeUser(user('user-a'));
+  assert.equal(app.element('meta-inp').value,'');
+});

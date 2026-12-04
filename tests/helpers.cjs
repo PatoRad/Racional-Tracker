@@ -96,7 +96,7 @@ async function loadApp(initialRecords=[],options={}) {
   const context=vm.createContext({
     document:{getElementById,querySelectorAll(){return [];},addEventListener(){},createElement(){const link={click(){downloads.push(link);}};return link;},activeElement:{id:''}},
     firebase:{initializeApp(){calls.init++;},firestore,auth:authFactory,appCheck},
-    localStorage:{getItem:key=>storage.get(key)||null,setItem(key,value){if(options.storageFails)throw Error('quota');storage.set(key,value);}},
+    localStorage:{getItem:key=>storage.get(key)||null,setItem(key,value){if(options.storageFails)throw Error('quota');storage.set(key,value);},removeItem(key){storage.delete(key);}},
     crypto:{randomUUID:()=> 'generated-'+String(++counter).padStart(5,'0')},
     window:{RACIONAL_CONFIG:options.config||{appCheckSiteKey:'synthetic-test-key',requireAppCheck:true},addEventListener(name,callback){events[name]=callback;}},
     Chart:class {destroy(){}},FileReader:Reader,

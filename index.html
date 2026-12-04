@@ -1352,7 +1352,7 @@ function calcXIRR() {
 }
 
 // Proyección de largo plazo: valor actual + aporte mensual, capitalizando mes a mes a tasas anuales fijas.
-const PROY_TASAS = [4, 6, 8], PROY_ANOS = [10, 25, 40], PROY_APORTE_CLP = 25000;
+const PROY_TASAS = [4, 6, 8], PROY_ANOS = [10, 25, 40], PROY_APORTE_CLP = 50000;
 function proyectar(inicial, mensual, tasaAnual, anos) {
   const r = Math.pow(1 + tasaAnual / 100, 1 / 12) - 1, n = anos * 12, f = Math.pow(1 + r, n);
   return inicial * f + (r ? mensual * (f - 1) / r : mensual * n);
@@ -1361,10 +1361,10 @@ function renderProyeccion() {
   const tabla = document.getElementById('proy-tabla'), nota = document.getElementById('proy-nota');
   const clpInp = document.getElementById('proy-clp'), tcInp = document.getElementById('proy-tc');
   if (!records.length) { tabla.innerHTML = ''; nota.textContent = ''; return; }
-  // Valores por defecto (ya con los movimientos cargados): aporte habitual y el tipo de cambio del
-  // último depósito, sin pisar lo que se esté escribiendo.
+  // Valores por defecto (ya con los movimientos cargados): CLP y tipo de cambio del último depósito,
+  // sin pisar lo que se esté escribiendo.
   const ultimo = records.filter(r => r.tipo === 'aporte' && r.tc > 0).sort((a,b) => parseFechaHora(a) - parseFechaHora(b)).at(-1);
-  if (clpInp.value === '' && document.activeElement !== clpInp) clpInp.value = PROY_APORTE_CLP;
+  if (clpInp.value === '' && document.activeElement !== clpInp) clpInp.value = ultimo && ultimo.clp > 0 ? ultimo.clp : PROY_APORTE_CLP;
   if (tcInp.value === '' && document.activeElement !== tcInp) tcInp.value = ultimo ? Math.round(ultimo.tc) : 950;
   const clp = Number(clpInp.value), tc = Number(tcInp.value), m = resumenMercado();
   const base = m ? m.total : Math.max(0, totales().valor);

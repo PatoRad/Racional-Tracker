@@ -12,14 +12,14 @@ test('proyectar capitaliza mes a mes con tasa anual efectiva', async () => {
   cerca(app.run('proyectar(0, 100, 6, 1)'), 100 * 0.06 / r);
 });
 
-test('la tarjeta usa el aporte habitual, el TC del último depósito y el valor de mercado si existe', async () => {
-  const app = await loadApp([fixture({monto:25, clp:25000, tc:1000.4})]);
-  assert.equal(Number(app.element('proy-clp').value), 25000);
+test('la tarjeta usa el CLP y el TC del último depósito y el valor de mercado si existe', async () => {
+  const app = await loadApp([fixture({monto:25, clp:25000, tc:990}), fixture({monto:50, clp:50000, tc:1000.4, fecha:'01/02/2026'})]);
+  assert.equal(Number(app.element('proy-clp').value), 50000);
   assert.equal(Number(app.element('proy-tc').value), 1000);
   let html = app.element('proy-tabla').innerHTML;
   for (const t of ['10','25','40','Aportado','4% anual','6% anual','8% anual']) assert.ok(html.includes(t), t);
-  // 25 USD iniciales + 25 USD/mes por 10 años al 0% serían 3.025: el aportado lo muestra.
-  assert.ok(html.includes('$3,025.00'));
+  // 75 USD iniciales + 50 USD/mes por 10 años: el aportado es 6.075.
+  assert.ok(html.includes('$6,075.00'));
   assert.match(app.element('proy-nota').textContent, /\(valor estimado\)/);
   for (const e of ['VOO','VXUS','VWO','XLE','GLDM','VNQ']) app.element('v-'+e).value = e === 'VOO' ? '100' : '0';
   app.element('v-mes').value = '2026-12';

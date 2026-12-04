@@ -126,3 +126,16 @@ test('ajuste automático deja el valor estimado exactamente en el valor ingresad
   assert.equal(app.run('totales().valorBruto'), 30);
   assert.equal(app.run('records.at(-1).monto'), 80);
 });
+
+test('index.html declara una CSP que limita scripts, conexiones y frames', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)?.[1];
+  assert.ok(csp, 'Falta la meta CSP');
+  const dir = name => (csp.split(';').map(s => s.trim()).find(s => s.startsWith(name + ' ')) || '').split(/\s+/).slice(1);
+  assert.deepEqual(dir('default-src'), ["'self'"]);
+  assert.deepEqual(dir('object-src'), ["'none'"]);
+  assert.ok(!csp.includes("'unsafe-eval'"));
+  for (const d of ['script-src', 'connect-src', 'frame-src']) assert.ok(!dir(d).includes('*') && !dir(d).some(s => s.startsWith('https://*')), d + ' sin comodines');
+  for (const src of [...html.matchAll(/<script src="(https:[^"]+)"/g)].map(m => new URL(m[1]).origin)) assert.ok(dir('script-src').includes(src), 'script-src permite ' + src);
+  assert.ok(dir('connect-src').includes('https://firestore.googleapis.com'));
+});

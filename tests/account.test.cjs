@@ -444,3 +444,22 @@ test('la meta se guarda por cuenta y vuelve al iniciar sesión otra vez',async()
   await app.changeUser(user('user-b'));await app.changeUser(user('user-a'));
   assert.equal(app.element('meta-inp').value,'');
 });
+test('guardar relee los movimientos una sola vez y queda sincronizado con la nube',async()=>{
+  const app=await loadApp([fixture()]);
+  app.db.queries=0;
+  app.run('records[0].monto=150');
+  assert.equal(await app.run('save()'),true);
+  await settle();
+  assert.equal(app.db.queries,1);
+  assert.equal(app.store.ready,true);assert.equal(app.store.dirty,false);
+  assert.equal(app.store.revision,2);
+  assert.equal(app.run('records[0].monto'),150);
+  assert.match(app.element('store-status').textContent,/Sincronizado/);
+  // Aviso tardío del listener con la misma revisión propia: no relee.
+  app.db.emit('user-a');await settle();
+  assert.equal(app.db.queries,1);
+  // Cambio desde otro dispositivo (revisión nueva): sí relee y muestra el dato remoto.
+  await app.snapshot([fixture({monto:175})]);
+  assert.equal(app.db.queries,2);
+  assert.equal(app.run('records[0].monto'),175);
+});

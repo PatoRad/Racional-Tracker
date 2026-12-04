@@ -45,7 +45,7 @@
       this.unsubscribe = null; this.uid = null; this.meta = null;
       this.records = []; this.base = []; this.ready = false;
       this.loaded = false; this.dirty = false; this.revision = 0; this.backupFailed = false;
-      this.unsynced = false; this.queue = Promise.resolve();
+      this.unsynced = false; this.queue = Promise.resolve(); this.ownRevision = 0;
       this.emit('Inicia sesión con Google para ver tu portafolio');
       if (!this.validUser(user)) return;
       this.uid = user.uid;
@@ -101,8 +101,11 @@
       if (!this.validate(record) || !ID.test(record.id)) throw Error('invalid-data');
       return record;
     }
-    async load(snapshot, epoch = this.epoch, attempt = 0) {
+    async load(snapshot, epoch = this.epoch, attempt = 0, force = false) {
       if (epoch !== this.epoch || snapshot.metadata?.hasPendingWrites || snapshot.metadata?.fromCache || this.dirty) return;
+      // Tras un guardado propio ya se hizo una relectura forzada; el aviso del listener con esa misma
+      // revisión no trae nada nuevo y se omite (antes se releía todo dos veces por guardado).
+      if (!force && this.ready && this.loaded && this.ownRevision && snapshot.data()?.revision === this.ownRevision) return;
       const seq = ++this.seq;
       const meta = this.meta, movements = this.movements;
       let phase = 'metadatos';
@@ -130,7 +133,7 @@
         if (epoch !== this.epoch || seq !== this.seq || this.dirty) return;
         if (this.revisionOf(check) !== revision) {
           if (attempt >= 2) throw Error('busy');
-          return this.load(check, epoch, attempt + 1);
+          return this.load(check, epoch, attempt + 1, true);
         }
         phase = 'validación';
         const list = docs.map(doc => this.decode(doc));
@@ -184,7 +187,7 @@
         return false;
       }
       this.dirty = false; this.ready = false;
-      try { await this.load(await this.meta.get({source:'server'}), epoch); } catch(error) { this.ready = false; }
+      try { await this.load(await this.meta.get({source:'server'}), epoch, 0, true); } catch(error) { this.ready = false; }
       if (epoch !== this.epoch) return false;
       if (!this.ready) {
         this.records = local; this.dirty = wasDirty;
@@ -254,12 +257,13 @@
             for (const record of removed) tx.delete(movements.doc(record.id));
           });
           if (epoch !== this.epoch) return false;
-          this.revision = expectedRevision + 1; this.base = clone(payload);
+          this.revision = this.ownRevision = expectedRevision + 1; this.base = clone(payload);
           this.dirty = this.signature(this.records) !== this.signature(payload);
           if (!this.dirty) this.unsynced = false;
           this.emit(backupOK ? '✔ Guardado' : '✔ Nube guardada; respaldo local no disponible', !backupOK);
           if (!this.dirty) {
-            try { await this.load(await meta.get({source:'server'}), epoch); } catch(error) { /* El guardado ya fue confirmado. */ }
+            // Única relectura de verificación; el aviso del listener con la misma revisión se omite.
+            try { await this.load(await meta.get({source:'server'}), epoch, 0, true); } catch(error) { /* El guardado ya fue confirmado. */ }
           }
           return true;
         } catch(error) {

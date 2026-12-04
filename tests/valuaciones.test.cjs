@@ -199,22 +199,27 @@ test('Portafolio muestra la distribución por valor de mercado y marca el próxi
   assert.match(html.split('etf-row').find(f => f.includes('>VXUS<')), /próximo aporte/);
 });
 
-test('el gráfico de Rendimiento agrega un punto de valor de mercado por cada mes guardado', async () => {
-  const app = await loadApp([fixture({monto:1000}), fixture({monto:100, fecha:'15/12/2026'})]);
+test('el gráfico de Rendimiento va mes a mes y suma el valor de mercado de cada mes guardado', async () => {
+  const app = await loadApp([fixture({monto:1000}), fixture({monto:100, fecha:'15/03/2026'}), fixture({monto:50, fecha:'20/03/2026'})]);
   const configs = [];
   app.context.Chart = class { constructor(el, cfg) { configs.push(cfg); } destroy() {} };
   app.run('renderRendimiento()');
   let line = configs.filter(c => c.type === 'line').at(-1);
   assert.equal(line.data.datasets.length, 2);
+  assert.deepEqual(plain(line.data.labels), ['ene 26','feb 26','mar 26']);
+  // Un punto por mes con el saldo al cierre; febrero sin movimientos repite enero.
+  assert.deepEqual(plain(line.data.datasets[0].data), [1000, 1000, 1150]);
   assert.match(app.element('line-title').textContent, /vs\. valor estimado/);
-  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,4))), valores});
-  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2027,0,2))), valores:{VOO:500}});
+  app.db.data.set(VAL+'2026-02', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,1,27))), valores:{VOO:990}});
+  app.db.data.set(VAL+'2026-05', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,4,27))), valores});
   await app.run('cargarValuaciones(true)');
   line = configs.filter(c => c.type === 'line').at(-1);
   assert.equal(line.data.datasets.length, 3);
-  assert.deepEqual(plain(line.data.labels), ['01/01/2026','04/12/2026','15/12/2026','02/01/2027']);
-  assert.deepEqual(plain(line.data.datasets[2].data), [null, 1105, null, 500]);
+  // El eje llega hasta el último mes guardado aunque no tenga movimientos.
+  assert.deepEqual(plain(line.data.labels), ['ene 26','feb 26','mar 26','abr 26','may 26']);
+  assert.deepEqual(plain(line.data.datasets[2].data), [null, 990, null, null, 1105]);
   // Los puntos de mercado no alteran las series contables.
-  assert.deepEqual(plain(line.data.datasets[0].data), [1000, 1000, 1100, 1100]);
+  assert.deepEqual(plain(line.data.datasets[0].data), [1000, 1000, 1150, 1150, 1150]);
+  assert.equal(line.options.plugins.tooltip.callbacks.title([{dataIndex:4}]), 'Mayo de 2026');
   assert.match(app.element('line-title').textContent, /valor de mercado en el tiempo/);
 });

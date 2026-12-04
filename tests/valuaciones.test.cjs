@@ -119,3 +119,38 @@ test('cerrar sesión limpia los valores mensuales de la vista', async () => {
   assert.equal(app.run('valuaciones.length'), 0);
   assert.equal(app.element('v-VOO').value, '');
 });
+
+test('con valor de mercado guardado, los indicadores muestran valor de mercado y ganancia real', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  assert.equal(app.element('kv-label').textContent, 'Valor estimado');
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  assert.equal(app.element('kv-label').textContent, 'Valor de mercado');
+  assert.equal(app.element('kv').textContent, '$1,105.00');
+  assert.match(app.element('kv-sub').textContent, /según Racional · diciembre de 2026/);
+  assert.equal(app.element('kr-label').textContent, 'Ganancia real');
+  assert.equal(app.element('kr').textContent, '+$105.00');
+  assert.equal(app.element('kr-pct').textContent, '+10.50%');
+  const hero = app.element('stat-row').innerHTML, minor = app.element('stat-row2').innerHTML;
+  assert.match(hero, /Valor de mercado · diciembre de 2026[\s\S]*\$1,105\.00/);
+  assert.match(hero, /Ganancia real[\s\S]*\+\$105\.00/);
+  assert.match(minor, /Valor estimado \(contable\)[\s\S]*\$1,000\.00/);
+  // Al borrar el mes vuelve a lo contable.
+  await app.run("eliminarValores('2026-12')");
+  assert.equal(app.element('kv-label').textContent, 'Valor estimado');
+  assert.equal(app.element('kv').textContent, '$1,000.00');
+  assert.equal(app.element('kr-label').textContent, 'Rendimiento');
+});
+
+test('XIRR usa el valor de mercado a su fecha e ignora depósitos posteriores', async () => {
+  const app = await loadApp([fixture({monto:1000}), fixture({monto:500, fecha:'15/01/2027'})]);
+  const sinMercado = plain(app.run('calcXIRR()'));
+  assert.equal(sinMercado.mercado, null);
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,31))), valores:{VOO:1100}});
+  await app.run('cargarValuaciones(true)');
+  const x = plain(app.run('calcXIRR()'));
+  assert.equal(x.mercado.mes, '2026-12');
+  assert.ok(x.rate > 9.9 && x.rate < 10.2, 'XIRR ' + x.rate);
+  assert.ok(Math.abs(x.dias - 365) <= 1, "días " + x.dias);
+  assert.match(app.element('xirr-nota').textContent, /valor de mercado de diciembre de 2026 \(\$1,100\.00/);
+});

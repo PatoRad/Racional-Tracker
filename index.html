@@ -1529,37 +1529,43 @@ function renderRendimiento() {
   const movs = [...records].filter(r=>['aporte','retiro','rendimiento','dividendo','comision'].includes(r.tipo))
     .sort((a,b)=>parseFechaHora(a)-parseFechaHora(b));
   if(movs.length>0){
-    let accA=0, accV=0;
+    // Un punto por mes (saldo al cierre de cada mes), para que el eje avance en proporción al tiempo.
+    // Los meses guardados en valuaciones agregan su valor de mercado en ese mismo mes.
+    const claveMov = r => { const [, m, y] = r.fecha.split('/'); return y + '-' + m; };
+    const mercadoMes = Object.fromEntries(valuaciones.map(v => [v.mes, Math.round(totalValuacion(v)*100)/100]));
+    const ultimaClave = [claveMov(movs[movs.length-1]), ...valuaciones.map(v => v.mes)].sort().pop();
+    const claves = [];
+    for (let [y, m] = claveMov(movs[0]).split('-').map(Number); y + '-' + String(m).padStart(2,'0') <= ultimaClave; m === 12 ? (y++, m = 1) : m++)
+      claves.push(y + '-' + String(m).padStart(2,'0'));
+    let accA=0, accV=0, i=0;
     const labels=[], aportado=[], valorSerie=[], mercadoSerie=[];
-    const punto = (fecha, mercado) => { labels.push(fecha); aportado.push(Math.round(accA*100)/100); valorSerie.push(Math.round(Math.max(0,accV)*100)/100); mercadoSerie.push(mercado); };
-    // Cada mes guardado agrega un punto con el valor de mercado de Racional en la fecha en que se guardó.
-    const marcas = valuaciones.map(v => { const [y,m,d] = v.fecha.split('-').map(Number); return {t:new Date(y, m-1, d, 23, 59, 59), fecha:d.toString().padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+y, total:Math.round(totalValuacion(v)*100)/100}; })
-      .sort((a,b) => a.t - b.t);
-    let k = 0;
-    movs.forEach(r=>{
-      const t = parseFechaHora(r);
-      while (k < marcas.length && marcas[k].t < t) { punto(marcas[k].fecha, marcas[k].total); k++; }
-      if(r.tipo==='aporte'){ accA+=r.monto; accV+=r.monto; }
-      if(r.tipo==='rendimiento'){ accV+=r.monto; }
-      if(r.tipo==='dividendo'){ accV+=r.monto; }
-      if(r.tipo==='retiro'){ accV-=r.monto; }
-      if(r.tipo==='comision'){ accV-=r.monto; }
-      punto(fmtFecha(r.fecha), null);
+    const etiqueta = c => new Date(Number(c.slice(0,4)), Number(c.slice(5)) - 1, 1).toLocaleDateString('es-CL', {month:'short'}).replace('.', '') + ' ' + c.slice(2,4);
+    claves.forEach(c => {
+      for (; i < movs.length && claveMov(movs[i]) <= c; i++) {
+        const r = movs[i];
+        if(r.tipo==='aporte'){ accA+=r.monto; accV+=r.monto; }
+        if(r.tipo==='rendimiento'){ accV+=r.monto; }
+        if(r.tipo==='dividendo'){ accV+=r.monto; }
+        if(r.tipo==='retiro'){ accV-=r.monto; }
+        if(r.tipo==='comision'){ accV-=r.monto; }
+      }
+      labels.push(etiqueta(c)); aportado.push(Math.round(accA*100)/100); valorSerie.push(Math.round(Math.max(0,accV)*100)/100);
+      mercadoSerie.push(Object.prototype.hasOwnProperty.call(mercadoMes, c) ? mercadoMes[c] : null);
     });
-    for (; k < marcas.length; k++) punto(marcas[k].fecha, marcas[k].total);
-    document.getElementById('line-title').textContent = marcas.length
+    document.getElementById('line-title').textContent = valuaciones.length
       ? 'Aportado acumulado, valor estimado y valor de mercado en el tiempo'
       : 'Aportado acumulado vs. valor estimado en el tiempo';
     lineChart = new Chart(document.getElementById('line-canvas'),{
       type:'line',
       data:{ labels, datasets:[
-        {label:'Aportado acum.',data:aportado,borderColor:'#565b68',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:2},
-        {label:'Valor estimado',data:valorSerie,borderColor:'#c9a34e',backgroundColor:'rgba(201,163,78,.08)',fill:true,tension:.3,pointRadius:2,pointBackgroundColor:'#c9a34e'},
+        {label:'Aportado acum.',data:aportado,borderColor:'#565b68',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:0,pointHoverRadius:4},
+        {label:'Valor estimado',data:valorSerie,borderColor:'#c9a34e',backgroundColor:'rgba(201,163,78,.08)',fill:true,tension:.3,pointRadius:0,pointHoverRadius:4,pointBackgroundColor:'#c9a34e'},
         ...(mercadoSerie.some(v => v !== null) ? [{label:'Valor de mercado (Racional)',data:mercadoSerie,borderColor:'#7aa2f7',backgroundColor:'#7aa2f7',spanGaps:true,tension:.2,pointRadius:5,pointHoverRadius:7,borderWidth:2}] : []),
       ]},
       options:{
         responsive:true,maintainAspectRatio:false,
-        plugins:{legend:{display:true,labels:{color:'#8b8f9c',font:{family:'Inter',size:11},boxWidth:10}}},
+        plugins:{legend:{display:true,labels:{color:'#8b8f9c',font:{family:'Inter',size:11},boxWidth:10}},
+          tooltip:{callbacks:{title:items => { const t = items.length ? nombreMes(claves[items[0].dataIndex]) : ''; return t.charAt(0).toUpperCase() + t.slice(1); }}}},
         scales:{
           x:{ticks:{color:'#8b8f9c',font:{family:'Inter',size:10},maxRotation:45,autoSkip:true},grid:{color:'rgba(255,255,255,.05)'}},
           y:{ticks:{color:'#8b8f9c',font:{family:'JetBrains Mono',size:11},callback:v=>'$'+v},grid:{color:'rgba(255,255,255,.05)'}}

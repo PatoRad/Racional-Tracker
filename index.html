@@ -263,14 +263,14 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="kpi-sub" id="ki-sub">0 aportes</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">Rendimiento</div>
+      <div class="kpi-label" id="kr-label">Rendimiento</div>
       <div class="kpi-val g" id="kr">$0</div>
       <div class="kpi-sub" id="kr-pct">0.00%</div>
     </div>
     <div class="kpi">
-      <div class="kpi-label">Valor estimado</div>
+      <div class="kpi-label" id="kv-label">Valor estimado</div>
       <div class="kpi-val b" id="kv">$0</div>
-      <div class="kpi-sub">portafolio total</div>
+      <div class="kpi-sub" id="kv-sub">portafolio total</div>
     </div>
     <div class="kpi">
       <div class="kpi-label">Comisiones</div>
@@ -704,7 +704,7 @@ async function cargarValuaciones(forzar = false) {
   const uid = store.uid; cargandoValuaciones = true; valuacionesUid = uid;
   try {
     const lista = await store.loadValuations();
-    if (lista && store.uid === uid) { valuaciones = lista; llenarValores(); renderValores(); }
+    if (lista && store.uid === uid) { valuaciones = lista; llenarValores(); updateKPIs(); renderRendimiento(); renderValores(); }
   } catch(error) {
     // El error se muestra en la tarjeta para no tapar el estado de sincronización de los movimientos.
     if (store.uid === uid) { valuacionesUid = null; document.getElementById('valores-resumen').innerHTML = '<p class="val-nota" style="color:var(--red)">No se pudieron cargar los valores mensuales. Recarga la página para reintentar.</p>'; }
@@ -951,10 +951,15 @@ function updateKPIs() {
   const nA = records.filter(r=>r.tipo==='aporte').length;
   document.getElementById('ki').textContent    = fmtU(aportes);
   document.getElementById('ki-sub').textContent = nA + ' depósito' + (nA!==1?'s':'');
-  document.getElementById('kr').textContent    = (rend>=0?'+':'')+fmtSignedU(rend);
-  document.getElementById('kr').className      = 'kpi-val '+(rend>=0?'g':'r');
-  document.getElementById('kr-pct').textContent = (rend>=0?'+':'')+pct.toFixed(2)+'%';
-  document.getElementById('kv').textContent    = fmtU(valor);
+  // Con un valor de mercado guardado se muestra la ganancia real; si no, el rendimiento contable.
+  const m = resumenMercado(), g = m ? m.gan : rend, gp = m ? m.pct : pct;
+  document.getElementById('kr-label').textContent = m ? 'Ganancia real' : 'Rendimiento';
+  document.getElementById('kr').textContent    = (g>=0?'+':'')+fmtSignedU(g);
+  document.getElementById('kr').className      = 'kpi-val '+(g>=0?'g':'r');
+  document.getElementById('kr-pct').textContent = gp === null ? '—' : (gp>=0?'+':'')+gp.toFixed(2)+'%';
+  document.getElementById('kv-label').textContent = m ? 'Valor de mercado' : 'Valor estimado';
+  document.getElementById('kv').textContent    = fmtU(m ? m.total : valor);
+  document.getElementById('kv-sub').textContent = m ? 'según Racional · ' + nombreMes(m.mes) : 'portafolio total';
   document.getElementById('kc').textContent    = fmtU(comis);
 }
 
@@ -1293,15 +1298,29 @@ function renderPortafolio() {
   renderCostos();
 }
 
+// Último valor de mercado guardado (de Racional) y ganancia real sobre el capital neto; null si no hay.
+function resumenMercado() {
+  const ultimo = valuaciones[valuaciones.length-1];
+  if (!ultimo) return null;
+  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
+  return {mes: ultimo.mes, fecha: ultimo.fecha, total, gan, pct: capital > 0 ? gan / capital * 100 : null};
+}
+
+// Con un valor de mercado guardado, el XIRR termina ese día con ese valor y solo cuenta los
+// depósitos y retiros hasta entonces. Sin él, usa el valor estimado al último movimiento.
 function calcXIRR() {
-  const flujos = [];
+  const m = resumenMercado(), flujos = [];
+  const [cy, cm, cd] = m ? m.fecha.split('-').map(Number) : [];
+  const corte = m ? new Date(cy, cm - 1, cd, 23, 59, 59) : null;
   records.forEach(r => {
-    if (r.tipo === 'aporte') flujos.push({ t: parseFechaHora(r), v: -r.monto });
-    else if (r.tipo === 'retiro') flujos.push({ t: parseFechaHora(r), v: r.monto });
+    const t = parseFechaHora(r);
+    if (corte && t > corte) return;
+    if (r.tipo === 'aporte') flujos.push({ t, v: -r.monto });
+    else if (r.tipo === 'retiro') flujos.push({ t, v: r.monto });
   });
   if (!flujos.length) return null;
-  const { valor } = totales();
-  const fin = new Date(Math.max(...records.map(r => parseFechaHora(r).getTime())));
+  const valor = m ? m.total : totales().valor;
+  const fin = corte || new Date(Math.max(...records.map(r => parseFechaHora(r).getTime())));
   if (isNaN(fin.getTime())) return null;
   flujos.push({ t: fin, v: valor });
   if (flujos.some(f => isNaN(f.t.getTime()))) return null;
@@ -1315,22 +1334,33 @@ function calcXIRR() {
     const mid = (lo + hi) / 2;
     if (npv(lo) * npv(mid) <= 0) hi = mid; else lo = mid;
   }
-  return { rate: (lo + hi) / 2 * 100, dias: Math.round(dias), fin };
+  return { rate: (lo + hi) / 2 * 100, dias: Math.round(dias), fin, mercado: m };
 }
 
 function renderRendimiento() {
   const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
 
-  const xirr = calcXIRR();
+  const xirr = calcXIRR(), m = resumenMercado();
   const card = (x, cls) => `<div class="stat ${cls}"><div class="stat-label">${x.label}</div><div class="stat-val" style="color:${x.color}">${x.val}</div></div>`;
-  const hero = [
+  const xirrCard = {label:'Rentab. anualizada', val: xirr ? (xirr.rate>=0?'+':'')+xirr.rate.toFixed(2)+'%' : '—', color: xirr ? (xirr.rate>=0?'var(--green)':'var(--red)') : 'var(--muted)'};
+  // Con valor de mercado guardado, lo principal es el valor real y la ganancia real; lo contable pasa abajo.
+  const hero = m ? [
+    {label:'Valor de mercado · ' + nombreMes(m.mes), val:fmtU(m.total), color:'var(--blue)'},
+    {label:'Ganancia real', val:(m.gan>=0?'+':'')+fmtSignedU(m.gan), color:m.gan>=0?'var(--green)':'var(--red)'},
+    xirrCard,
+  ] : [
     {label:'Valor estimado', val:fmtU(valor), color:'var(--blue)'},
     {label:'Rendimiento acum.', val:(rend>=0?'+':'')+fmtSignedU(rend), color:rend>=0?'var(--green)':'var(--red)'},
-    {label:'Rentab. anualizada', val: xirr ? (xirr.rate>=0?'+':'')+xirr.rate.toFixed(2)+'%' : '—', color: xirr ? (xirr.rate>=0?'var(--green)':'var(--red)') : 'var(--muted)'},
+    xirrCard,
   ];
   const minor = [
     {label:'Total aportado', val:fmtU(aportes), color:'var(--gold)'},
-    {label:'Rentab. simple', val:(pct>=0?'+':'')+pct.toFixed(2)+'%', color:pct>=0?'var(--green)':'var(--red)'},
+    ...(m ? [
+      {label:'Valor estimado (contable)', val:fmtU(valor), color:'var(--muted)'},
+      {label:'Rendimiento contable', val:(rend>=0?'+':'')+fmtSignedU(rend), color:rend>=0?'var(--green)':'var(--red)'},
+    ] : [
+      {label:'Rentab. simple', val:(pct>=0?'+':'')+pct.toFixed(2)+'%', color:pct>=0?'var(--green)':'var(--red)'},
+    ]),
     {label:'Dividendos', val:'+'+fmtU(dividendos), color:'var(--green)'},
     {label:'Retiros', val:fmtU(retiros), color:'var(--red)'},
     {label:'Comisiones', val:fmtU(comis), color:'var(--muted)'},
@@ -1342,18 +1372,21 @@ function renderRendimiento() {
   if (xn) {
     if (xirr) {
       xn.style.display = 'block';
-      xn.textContent = 'Rentabilidad anualizada (XIRR) sobre ' + xirr.dias + ' días, hasta ' + xirr.fin.toLocaleDateString('es-CL').replace(/-/g, '/') + '. Pondera cuándo entró cada depósito.' + (xirr.dias < 365 ? ' Con menos de 1 año de historial es poco confiable: una ganancia chica en pocos meses se proyecta muy exagerada.' : '');
+      xn.textContent = 'Rentabilidad anualizada (XIRR) sobre ' + xirr.dias + ' días, hasta ' + xirr.fin.toLocaleDateString('es-CL').replace(/-/g, '/') +
+        (xirr.mercado ? ', con el valor de mercado de ' + nombreMes(xirr.mercado.mes) + ' (' + fmtU(xirr.mercado.total) + '; no incluye saldo sin invertir)' : ', con el valor estimado contable') +
+        '. Pondera cuándo entró cada depósito.' + (xirr.dias < 365 ? ' Con menos de 1 año de historial es poco confiable: una ganancia chica en pocos meses se proyecta muy exagerada.' : '');
     } else { xn.style.display = 'none'; }
   }
   const meta = parseFloat(document.getElementById('meta-inp').value)||0;
   const pw = document.getElementById('prog-wrap');
+  const actual = m ? m.total : valor;
   if(meta>0){
-    const p = Math.min(Math.round(valor/meta*100),100);
+    const p = Math.min(Math.round(actual/meta*100),100);
     pw.style.display='block';
     document.getElementById('prog-pct').textContent = p+'%';
-    document.getElementById('prog-label').textContent = valor>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
+    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
     document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
-    document.getElementById('prog-fill').style.background = valor>=meta?'var(--green)':'var(--gold)';
+    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
   } else { pw.style.display='none'; }
 
   if(lineChart){lineChart.destroy();lineChart=null;}

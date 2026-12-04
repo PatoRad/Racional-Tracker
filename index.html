@@ -450,7 +450,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div class="stat-row minor" id="stat-row2"></div>
     <div id="xirr-nota" style="display:none;font-size:11.5px;color:var(--faint);margin:-4px 0 16px;padding:0 4px;line-height:1.5"></div>
     <div class="card">
-      <div class="card-title">Aportado acumulado vs. valor estimado en el tiempo</div>
+      <div class="card-title" id="line-title">Aportado acumulado vs. valor estimado en el tiempo</div>
       <div style="position:relative;height:220px">
         <canvas id="line-canvas" role="img" aria-label="Evolución en el tiempo"></canvas>
       </div>
@@ -1538,20 +1538,32 @@ function renderRendimiento() {
     .sort((a,b)=>parseFechaHora(a)-parseFechaHora(b));
   if(movs.length>0){
     let accA=0, accV=0;
-    const labels=[], aportado=[], valorSerie=[];
+    const labels=[], aportado=[], valorSerie=[], mercadoSerie=[];
+    const punto = (fecha, mercado) => { labels.push(fecha); aportado.push(Math.round(accA*100)/100); valorSerie.push(Math.round(Math.max(0,accV)*100)/100); mercadoSerie.push(mercado); };
+    // Cada mes guardado agrega un punto con el valor de mercado de Racional en la fecha en que se guardó.
+    const marcas = valuaciones.map(v => { const [y,m,d] = v.fecha.split('-').map(Number); return {t:new Date(y, m-1, d, 23, 59, 59), fecha:d.toString().padStart(2,'0')+'/'+String(m).padStart(2,'0')+'/'+y, total:Math.round(totalValuacion(v)*100)/100}; })
+      .sort((a,b) => a.t - b.t);
+    let k = 0;
     movs.forEach(r=>{
+      const t = parseFechaHora(r);
+      while (k < marcas.length && marcas[k].t < t) { punto(marcas[k].fecha, marcas[k].total); k++; }
       if(r.tipo==='aporte'){ accA+=r.monto; accV+=r.monto; }
       if(r.tipo==='rendimiento'){ accV+=r.monto; }
       if(r.tipo==='dividendo'){ accV+=r.monto; }
       if(r.tipo==='retiro'){ accV-=r.monto; }
       if(r.tipo==='comision'){ accV-=r.monto; }
-      labels.push(fmtFecha(r.fecha)); aportado.push(Math.round(accA*100)/100); valorSerie.push(Math.round(Math.max(0,accV)*100)/100);
+      punto(fmtFecha(r.fecha), null);
     });
+    for (; k < marcas.length; k++) punto(marcas[k].fecha, marcas[k].total);
+    document.getElementById('line-title').textContent = marcas.length
+      ? 'Aportado acumulado, valor estimado y valor de mercado en el tiempo'
+      : 'Aportado acumulado vs. valor estimado en el tiempo';
     lineChart = new Chart(document.getElementById('line-canvas'),{
       type:'line',
       data:{ labels, datasets:[
         {label:'Aportado acum.',data:aportado,borderColor:'#565b68',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:2},
         {label:'Valor estimado',data:valorSerie,borderColor:'#c9a34e',backgroundColor:'rgba(201,163,78,.08)',fill:true,tension:.3,pointRadius:2,pointBackgroundColor:'#c9a34e'},
+        ...(mercadoSerie.some(v => v !== null) ? [{label:'Valor de mercado (Racional)',data:mercadoSerie,borderColor:'#7aa2f7',backgroundColor:'#7aa2f7',spanGaps:true,tension:.2,pointRadius:5,pointHoverRadius:7,borderWidth:2}] : []),
       ]},
       options:{
         responsive:true,maintainAspectRatio:false,

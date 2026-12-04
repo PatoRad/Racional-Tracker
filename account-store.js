@@ -15,11 +15,13 @@
       this.epoch = 0; this.seq = 0; this.queue = Promise.resolve();
       this.uid = null; this.records = []; this.base = []; this.ready = false;
       this.loaded = false; this.dirty = false; this.revision = 0; this.backupFailed = false;
+      this.unsynced = false;
     }
     get key() { return 'libro:v2:' + this.projectId + ':' + this.uid + ':backup'; }
     emit(message, error = false) {
       if (this.uid && this.backupFailed && !message.includes('respaldo')) message += ' · Respaldo local no disponible; exporta JSON.';
-      this.onState({records:this.records, uid:this.uid, ready:this.ready, dirty:this.dirty, message, error}); }
+      this.onState({records:this.records, uid:this.uid, ready:this.ready, dirty:this.dirty, message, error,
+        unsynced:!!this.uid && this.unsynced, attention:!!this.uid && (error || this.unsynced)}); }
     validUser(user) {
       return user && user.trackerAccess === true && user.emailVerified === true && typeof user.uid === 'string' &&
         /^[A-Za-z0-9_-]{1,128}$/.test(user.uid) &&
@@ -33,7 +35,7 @@
       this.unsubscribe = null; this.uid = null; this.meta = null;
       this.records = []; this.base = []; this.ready = false;
       this.loaded = false; this.dirty = false; this.revision = 0; this.backupFailed = false;
-      this.queue = Promise.resolve();
+      this.unsynced = false; this.queue = Promise.resolve();
       this.emit('Inicia sesión con Google para ver tu portafolio');
       if (!this.validUser(user)) return;
       this.uid = user.uid;
@@ -125,7 +127,7 @@
         if (list.length > MAX_RECORDS || (!revision && list.length)) throw Error('invalid-data');
         list.sort((a,b) => a.orden - b.orden || a.id.localeCompare(b.id));
         this.records = this.normalize(list); this.base = clone(this.records);
-        this.revision = revision; this.ready = true; this.loaded = true;
+        this.revision = revision; this.ready = true; this.loaded = true; this.unsynced = false;
         phase = 'pantalla';
         this.emit('✔ Sincronizado');
       } catch(error) {
@@ -151,8 +153,45 @@
       if (!this.uid) throw Error('signed-out');
       const data = JSON.parse(this.storage.getItem(this.key + (previous ? ':previous' : '')));
       if (!data || data.version !== 2 || data.uid !== this.uid) throw Error('invalid-backup');
-      this.records = this.normalize(data.records); this.dirty = true;
+      this.records = this.normalize(data.records); this.dirty = true; this.unsynced = true;
       this.emit('Respaldo recuperado localmente. Exporta JSON para conservarlo.');
+    }
+    hasBackup(list) {
+      try {
+        const data = JSON.parse(this.storage.getItem(this.key));
+        return !!data && data.uid === this.uid && JSON.stringify(data.records) === JSON.stringify(list);
+      } catch(error) { return false; }
+    }
+    // Descarta la vista local y vuelve a leer la nube. Los cambios locales quedan antes en el respaldo.
+    async resync() {
+      const epoch = this.epoch;
+      if (!this.uid) return false;
+      await this.queue;
+      if (epoch !== this.epoch || !this.uid) return false;
+      const local = this.records, wasDirty = this.dirty;
+      if (wasDirty && !this.hasBackup(local) && !this.backup(local)) {
+        this.emit('No se pudo guardar el respaldo local; exporta JSON antes de recargar desde la nube.', true);
+        return false;
+      }
+      this.dirty = false; this.ready = false;
+      try { await this.load(await this.meta.get({source:'server'}), epoch); } catch(error) { this.ready = false; }
+      if (epoch !== this.epoch) return false;
+      if (!this.ready) {
+        this.records = local; this.dirty = wasDirty;
+        this.emit('No se pudo recargar desde la nube. Tu copia local sigue disponible para exportar.', true);
+        return false;
+      }
+      return true;
+    }
+    // Reemplaza la nube por la copia local, calculando los cambios contra la versión vigente de la nube.
+    async pushLocal() {
+      const epoch = this.epoch;
+      if (!this.uid) return false;
+      await this.queue;
+      if (epoch !== this.epoch || !this.uid) return false;
+      const local = clone(this.records);
+      if (!await this.resync() || epoch !== this.epoch) return false;
+      return this.save(local);
     }
     signature(list) { return JSON.stringify(list.map(record => canonical(record))); }
     save(list) {
@@ -169,6 +208,7 @@
       const job = async () => {
         if (epoch !== this.epoch || uid !== this.uid) return false;
         if (!this.ready) {
+          this.unsynced = true;
           this.emit('Nube no disponible. Exporta tus cambios locales antes de recargar.', true);
           return false;
         }
@@ -178,11 +218,13 @@
         const changed = payload.filter(record => !old.has(record.id) || canonical(old.get(record.id)) !== canonical(record));
         const removed = this.base.filter(record => !next.has(record.id));
         if (changed.length + removed.length > MAX_WRITES) {
+          this.unsynced = true;
           this.emit('Esta operación supera 400 cambios. No se guardó parcialmente; exporta JSON; se necesita una migración por lotes.', true);
           return false;
         }
         if (!changed.length && !removed.length) {
           this.dirty = this.signature(this.records) !== this.signature(payload);
+          if (!this.dirty) this.unsynced = false;
           this.emit(backupOK ? '✔ Sin cambios pendientes' : 'Respaldo local no disponible; exporta JSON.', !backupOK);
           return true;
         }
@@ -204,6 +246,7 @@
           if (epoch !== this.epoch) return false;
           this.revision = expectedRevision + 1; this.base = clone(payload);
           this.dirty = this.signature(this.records) !== this.signature(payload);
+          if (!this.dirty) this.unsynced = false;
           this.emit(backupOK ? '✔ Guardado' : '✔ Nube guardada; respaldo local no disponible', !backupOK);
           if (!this.dirty) {
             try { await this.load(await meta.get({source:'server'}), epoch); } catch(error) { /* El guardado ya fue confirmado. */ }
@@ -211,7 +254,7 @@
           return true;
         } catch(error) {
           if (epoch !== this.epoch) return false;
-          this.ready = false;
+          this.ready = false; this.unsynced = true;
           this.emit('Conflicto o error de nube. Exporta tus cambios antes de recargar.', true);
           return false;
         }

@@ -18,6 +18,7 @@ La sesión real, las reglas, App Check, el guardado y la recuperación del respa
 - Asignación objetivo para VOO, VXUS, VWO, XLE, GLDM y VNQ.
 - Asignación estimada por **costo histórico remanente** cuando existen unidades registradas; no representa la valoración de mercado.
 - Costo promedio, rendimiento simple y rentabilidad anualizada estimada (XIRR).
+- Registro mensual de valores de mercado por ETF (ingresados a mano desde Racional), con ganancia real e indicación del ETF más rezagado para el próximo aporte.
 - Importación/exportación JSON y exportación XLSX.
 
 ## Arquitectura

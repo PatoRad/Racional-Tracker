@@ -7,6 +7,16 @@
   const MAX_RECORDS = 10000, MAX_WRITES = 400, PAGE_SIZE = 500;
   const FIELDS = ['tipo','monto','desc','fecha','hora','clp','tc','etf','acciones','orden'];
   const ID = /^[A-Za-z0-9_-]{8,64}$/;
+  const VALUATION_ETFS = ['VOO','VXUS','VWO','XLE','GLDM','VNQ'];
+  const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
+  // Valores de mercado mensuales (USD por ETF) copiados de Racional; validación espejo de firestore.rules.
+  function validValuation(mes, valores) {
+    if (typeof mes !== 'string' || !MONTH.test(mes) || Number(mes.slice(0,4)) < 2000) return false;
+    if (!valores || typeof valores !== 'object' || Array.isArray(valores)) return false;
+    const keys = Object.keys(valores);
+    return keys.length >= 1 && keys.every(key => VALUATION_ETFS.includes(key) &&
+      typeof valores[key] === 'number' && Number.isFinite(valores[key]) && valores[key] >= 0 && valores[key] <= 1e12);
+  }
   const clone = value => JSON.parse(JSON.stringify(value));
   const canonical = value => JSON.stringify(value, Object.keys(value).sort());
   class AccountStore {
@@ -262,6 +272,30 @@
       this.queue = this.queue.then(job, job);
       return this.queue;
     }
+    valuations() {
+      if (!this.uid || !this.meta) throw Error('sin-sesion');
+      return this.meta.collection('valuaciones');
+    }
+    async loadValuations() {
+      const uid = this.uid, snapshot = await this.valuations().get();
+      if (uid !== this.uid) return null;
+      const list = [];
+      for (const doc of snapshot.docs) {
+        const data = doc.data() || {}, date = data.fecha && typeof data.fecha.toDate === 'function' ? data.fecha.toDate() : null;
+        if (!date || !Number.isFinite(date.getTime()) || !validValuation(doc.id, data.valores)) continue;
+        list.push({mes:doc.id, fecha:date.toISOString().slice(0,10), valores:{...data.valores}});
+      }
+      return list.sort((a,b) => a.mes.localeCompare(b.mes));
+    }
+    async saveValuation(mes, valores, fecha = new Date()) {
+      if (!validValuation(mes, valores)) throw Error('invalid-valuation');
+      const day = new Date(Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()));
+      await this.valuations().doc(mes).set({fecha:this.timestamp(day), valores:{...valores}});
+    }
+    async deleteValuation(mes) {
+      if (typeof mes !== 'string' || !MONTH.test(mes)) throw Error('invalid-valuation');
+      await this.valuations().doc(mes).delete();
+    }
   }
-  return {AccountStore, MAX_RECORDS, MAX_WRITES};
+  return {AccountStore, MAX_RECORDS, MAX_WRITES, VALUATION_ETFS, validValuation};
 });

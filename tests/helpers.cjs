@@ -32,6 +32,8 @@ class FakeDB {
     const db=this;
     return {path,id:path.split('/').at(-1),
       async get() { return db.snapshot(path); },
+      async set(data) { if(db.options.failWrite) throw Error('offline'); db.data.set(path,copy(data)); db.writes.push({path,data:copy(data)}); },
+      async delete() { if(db.options.failWrite) throw Error('offline'); db.data.delete(path); db.writes.push({path,delete:true}); },
       collection(name) { return db.collection(path+'/'+name); },
       onSnapshot(opts,cb,error) { db.listeners.set(path,{cb,error}); queueMicrotask(()=>{if(db.listeners.get(path)?.cb===cb) cb(db.snapshot(path));}); return ()=>db.listeners.delete(path); }
     };
@@ -43,7 +45,7 @@ class FakeDB {
       const after=cursor?.id;
       return {docs:[...db.data.keys()].filter(key=>key.startsWith(path+'/')&&key.slice(path.length+1).indexOf('/')<0&&(!after||key.slice(path.length+1)>after)).sort().slice(0,n).map(key=>db.snapshot(key))};
     }});
-    return {doc:id=>db.doc(path+'/'+id),limit:n=>query(n,null)};
+    return {doc:id=>db.doc(path+'/'+id),limit:n=>query(n,null),get:()=>query(Infinity,null).get()};
   }
   seed(uid,list,revision) {
     const meta='users/'+uid+'/portfolios/main';

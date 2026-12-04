@@ -1,0 +1,104 @@
+'use strict';
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const {loadApp,fixture,FakeTimestamp} = require('./helpers.cjs');
+const {validValuation} = require('../account-store.js');
+const VAL = 'users/user-a/portfolios/main/valuaciones/';
+const valores = {VOO:420,VXUS:180,VWO:205,XLE:125,GLDM:95,VNQ:80};
+const plain = value => JSON.parse(JSON.stringify(value));
+function llenar(app, mes, v) {
+  app.element('v-mes').value = mes;
+  for (const [e,n] of Object.entries(v)) app.element('v-'+e).value = String(n);
+}
+
+test('validValuation replica las reglas: mes, ETFs y montos', () => {
+  assert.equal(validValuation('2026-12', valores), true);
+  assert.equal(validValuation('2026-12', {VOO:0}), true);
+  for (const mes of ['2026-13','2026-1','1999-12','',null]) assert.equal(validValuation(mes, valores), false);
+  for (const v of [{}, {SPY:1}, {VOO:-1}, {VOO:'1'}, {VOO:NaN}, {VOO:Infinity}, {VOO:1e12+1}, [1], null])
+    assert.equal(validValuation('2026-12', v), false);
+});
+
+test('guardar valores escribe solo en valuaciones y no toca movimientos ni revisión', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  const doc = app.db.data.get(VAL+'2026-12');
+  assert.deepEqual(plain(doc.valores), valores);
+  assert.ok(doc.fecha instanceof FakeTimestamp);
+  assert.equal(doc.fecha.toDate().getUTCHours(), 0);
+  assert.equal(app.db.data.get('users/user-a/portfolios/main').revision, 1);
+  assert.equal(app.mockWrites.filter(w => w.path.includes('/movements/')).length, 0);
+  assert.equal(app.run('valuaciones.length'), 1);
+});
+
+test('la tarjeta muestra valor de mercado, ganancia real y recomienda el ETF con mayor brecha', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  const html = app.element('valores-resumen').innerHTML;
+  assert.match(html, /\$1,105\.00/);
+  assert.match(html, /\+\$105\.00 \(\+10\.5%\)/);
+  assert.match(html, /entero a <b>VXUS<\/b>/);
+  assert.equal(plain(app.run("recomendarCompra({VOO:0,VXUS:100,VWO:100,XLE:100,GLDM:100,VNQ:100})")).etf, 'VOO');
+  assert.equal(app.run("recomendarCompra({VOO:35.35,VXUS:18.18,VWO:19.19,XLE:11.11,GLDM:8.08,VNQ:8.08})"), null);
+});
+
+test('valores incompletos o inválidos no se guardan', async () => {
+  const app = await loadApp([fixture()]);
+  llenar(app, '2026-12', {...valores, VNQ:''});
+  await app.run('guardarValores()');
+  llenar(app, '2026-12', {...valores, XLE:-5});
+  await app.run('guardarValores()');
+  assert.equal(app.db.data.has(VAL+'2026-12'), false);
+  assert.equal(app.alerts.length, 2);
+});
+
+test('reemplazar un mes pide confirmación y cancelar no escribe', async () => {
+  const app = await loadApp([fixture()], {confirm:false});
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,10,30))), valores});
+  await app.run('cargarValuaciones(true)');
+  llenar(app, '2026-11', {...valores, VOO:999});
+  await app.run('guardarValores()');
+  assert.equal(app.db.data.get(VAL+'2026-11').valores.VOO, 420);
+  assert.match(app.calls.confirmations.at(-1), /Reemplazarlos/);
+});
+
+test('al iniciar sesión carga el historial ordenado e ignora documentos inválidos', async () => {
+  const app = await loadApp([fixture()]);
+  const fecha = new FakeTimestamp(new Date(Date.UTC(2026,9,31)));
+  app.db.data.set(VAL+'2026-12', {fecha, valores});
+  app.db.data.set(VAL+'2026-10', {fecha, valores:{VOO:10}});
+  app.db.data.set(VAL+'2026-11', {fecha, valores:{SPY:10}});
+  app.db.data.set(VAL+'mal', {fecha, valores});
+  await app.run('cargarValuaciones(true)');
+  assert.deepEqual(plain(app.run('valuaciones.map(v => v.mes)')), ['2026-10','2026-12']);
+  assert.equal(app.element('v-VOO').value, 420);
+});
+
+test('eliminar un mes borra solo esa valuación tras confirmar', async () => {
+  const app = await loadApp([fixture()]);
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  await app.run("eliminarValores('2026-12')");
+  assert.equal(app.db.data.has(VAL+'2026-12'), false);
+  assert.equal(app.run('valuaciones.length'), 0);
+  assert.equal(app.db.data.size >= 2, true);
+});
+
+test('error de red al guardar avisa y no rompe la vista', async () => {
+  const app = await loadApp([fixture()], {failWrite:true});
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  assert.match(app.element('store-status').textContent, /No se pudieron guardar los valores/);
+  assert.equal(app.run('valuaciones.length'), 0);
+});
+
+test('cerrar sesión limpia los valores mensuales de la vista', async () => {
+  const app = await loadApp([fixture()]);
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  await app.changeUser(null);
+  assert.equal(app.run('valuaciones.length'), 0);
+  assert.equal(app.element('v-VOO').value, '');
+});

@@ -264,3 +264,17 @@ test('valuaciones solo existen bajo el portafolio main',async()=>{
   await assertFails(db.doc('users/user-a/portfolios/other/valuaciones/2026-12').get());
   await assertFails(db.doc(meta('user-a')+'/valuaciones/2026-12/extra/doc').set(valuacion()));
 });
+test('cliente real guarda, carga y borra valuaciones compatibles con las reglas',async()=>{
+  const {store}=await realStore('valuation-owner');
+  try {
+    await store.saveValuation('2026-12',{VOO:420.5,VXUS:180,VWO:205,XLE:125,GLDM:95,VNQ:0},new Date(2026,11,4,23,30));
+    await store.saveValuation('2026-11',{VOO:400});
+    const list=await store.loadValuations();
+    assert.deepEqual(list.map(v=>v.mes),['2026-11','2026-12']);
+    assert.equal(list[1].valores.VOO,420.5);assert.equal(list[1].fecha,'2026-12-04');
+    await store.deleteValuation('2026-11');
+    assert.deepEqual((await store.loadValuations()).map(v=>v.mes),['2026-12']);
+    assert.equal(store.revision,0);
+    await assert.rejects(store.saveValuation('2026-13',{VOO:1}),/invalid-valuation/);
+  } finally {store.setUser(null);}
+});

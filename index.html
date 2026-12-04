@@ -65,6 +65,18 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 /* form */
 .form-row{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);margin-bottom:16px}
 .field{display:flex;flex-direction:column;gap:5px}
+.val-card{text-align:left}
+.val-form{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}
+.val-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:12px}
+.val-kpi{background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);padding:10px 12px}
+.val-kpi span{display:block;font-size:11px;color:var(--muted);margin-bottom:3px}
+.val-kpi b{font-family:'JetBrains Mono',monospace;font-size:16px;font-weight:600}
+.val-rec{border:1px solid var(--gold);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.5}
+.val-rec b{color:var(--gold);font-size:15px}
+.val-nota{font-size:11px;color:var(--muted)}
+.val-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid var(--border);font-size:12.5px}
+.val-row .val-mes{flex:1;text-transform:capitalize}
+.val-row .val-num{font-family:'JetBrains Mono',monospace;min-width:96px;text-align:right}
 .field label{font-size:11px;font-weight:500;color:var(--muted)}
 .field input,.field select{font-family:'Inter',sans-serif;font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);outline:none}
 .field input:focus,.field select:focus{border-color:var(--gold)}
@@ -242,6 +254,21 @@ tr:hover td{background:rgba(255,255,255,.02)}
 
   <!-- PORTAFOLIO -->
   <div id="sec-portafolio" class="section on">
+    <div class="card val-card" id="valores-card">
+      <div class="card-title">Valores de mercado según Racional (USD)</div>
+      <div class="val-form">
+        <div class="field"><label for="v-mes">Mes</label><input type="month" id="v-mes" style="width:145px" onchange="llenarValores()"/></div>
+        <div class="field"><label for="v-VOO">VOO</label><input type="number" id="v-VOO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div class="field"><label for="v-VXUS">VXUS</label><input type="number" id="v-VXUS" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div class="field"><label for="v-VWO">VWO</label><input type="number" id="v-VWO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div class="field"><label for="v-XLE">XLE</label><input type="number" id="v-XLE" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div class="field"><label for="v-GLDM">GLDM</label><input type="number" id="v-GLDM" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div class="field"><label for="v-VNQ">VNQ</label><input type="number" id="v-VNQ" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <button class="btn-add" id="v-guardar" onclick="guardarValores()">Guardar mes</button>
+      </div>
+      <div id="valores-resumen"></div>
+      <div id="valores-historial"></div>
+    </div>
     <div class="etf-list" id="etf-list"></div>
     <div id="portafolio-nota" style="display:none;font-size:12px;color:var(--muted);margin:-12px 0 16px;padding:0 4px">
       ℹ Sin compras registradas — mostrando asignación objetivo
@@ -472,9 +499,10 @@ function puedeEditar() {
 }
 function limpiarVistaPrivada() {
   records = []; closeModal();
-  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','valor-actual-inp']) {
+  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','valor-actual-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ']) {
     document.getElementById(id).value = '';
   }
+  valuaciones = []; valuacionesUid = null;
   document.getElementById('form-wrap').style.display = 'none';
   refresh();
 }
@@ -505,7 +533,7 @@ async function iniciarServicios() {
         document.getElementById('sync-push').hidden = !state.unsynced;
         document.getElementById('sync-msg').textContent = state.unsynced ? 'Tus cambios locales no están en la nube.' : 'No se pudo sincronizar con la nube.';
         document.getElementById('sync-reload').textContent = state.unsynced ? 'Descartar y recargar desde la nube' : 'Reintentar';
-        if (state.uid) cargarMeta();
+        if (state.uid) { cargarMeta(); if (state.ready) cargarValuaciones(); }
         refresh();
         setSt(state.message, state.error ? 'var(--red)' : 'var(--muted)');
       }
@@ -615,6 +643,104 @@ function recuperarRespaldo(anterior = false) {
   if (!confirm('Recuperar el respaldo en la vista local? No se enviará automáticamente a la nube. Exporta JSON antes de recargar.')) return;
   try { store.restore(anterior); }
   catch(error) { alert('No hay un respaldo válido de esta cuenta disponible.'); }
+}
+// ── VALORES DE MERCADO MENSUALES (copiados de Racional) ─────────────────────
+// Se guardan en valuaciones/{AAAA-MM}, aparte de los movimientos: no cambian el valor estimado.
+let valuaciones = [], valuacionesUid = null, cargandoValuaciones = false;
+const mesActual = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); };
+function nombreMes(mes) {
+  const [y,m] = mes.split('-').map(Number);
+  return new Date(y, m-1, 1).toLocaleDateString('es-CL', {month:'long', year:'numeric'});
+}
+const totalValuacion = v => Object.values(v.valores).reduce((s,x) => s + x, 0);
+// Regla del proyecto: todo el aporte va al ETF con mayor brecha positiva (USD) respecto de su objetivo.
+function recomendarCompra(valores) {
+  const etfs = Object.keys(ETF_TARGET), total = etfs.reduce((s,e) => s + (valores[e] || 0), 0);
+  let mejor = null;
+  for (const e of etfs) {
+    const brecha = ETF_TARGET[e] / 100 * total - (valores[e] || 0);
+    if (brecha > 0.005 && (!mejor || brecha > mejor.brecha)) mejor = {etf:e, brecha, pct: total > 0 ? (valores[e] || 0) / total * 100 : 0};
+  }
+  return mejor;
+}
+// Capital neto (depósitos - retiros) registrado hasta el último día del mes.
+function capitalNetoAl(mes) {
+  const [y,m] = mes.split('-').map(Number), fin = new Date(y, m, 1).getTime();
+  return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t < fin; })).capitalNeto;
+}
+async function cargarValuaciones(forzar = false) {
+  if (!store || !store.uid || cargandoValuaciones || (!forzar && valuacionesUid === store.uid)) return;
+  const uid = store.uid; cargandoValuaciones = true; valuacionesUid = uid;
+  try {
+    const lista = await store.loadValuations();
+    if (lista && store.uid === uid) { valuaciones = lista; llenarValores(); renderValores(); }
+  } catch(error) {
+    // El error se muestra en la tarjeta para no tapar el estado de sincronización de los movimientos.
+    if (store.uid === uid) { valuacionesUid = null; document.getElementById('valores-resumen').innerHTML = '<p class="val-nota" style="color:var(--red)">No se pudieron cargar los valores mensuales. Recarga la página para reintentar.</p>'; }
+  } finally { cargandoValuaciones = false; }
+}
+function llenarValores() {
+  const inp = document.getElementById('v-mes');
+  if (!inp.value) inp.value = valuaciones.length ? valuaciones[valuaciones.length-1].mes : mesActual();
+  const v = valuaciones.find(x => x.mes === inp.value);
+  for (const e of Object.keys(ETF_TARGET)) document.getElementById('v-'+e).value = v && v.valores[e] !== undefined ? v.valores[e] : '';
+}
+async function guardarValores() {
+  if (!puedeEditar()) return;
+  const mes = document.getElementById('v-mes').value, valores = {};
+  for (const e of Object.keys(ETF_TARGET)) {
+    const raw = String(document.getElementById('v-'+e).value).trim(), n = Number(raw);
+    if (raw === '' || !Number.isFinite(n) || n < 0 || n > 1e12) { alert('Ingresa el valor de ' + e + ' en USD (usa 0 si no tienes ese ETF).'); return; }
+    valores[e] = Math.round(n * 100) / 100;
+  }
+  if (!RacionalStorage.validValuation(mes, valores)) { alert('Elige un mes válido.'); return; }
+  if (valuaciones.some(v => v.mes === mes) && !confirm('Ya hay valores guardados para ' + nombreMes(mes) + '. ¿Reemplazarlos?')) return;
+  const btn = document.getElementById('v-guardar'); btn.disabled = true;
+  try {
+    await store.saveValuation(mes, valores);
+    await cargarValuaciones(true);
+    setSt('✔ Valores de ' + nombreMes(mes) + ' guardados', 'var(--green)', 2500);
+  } catch(error) {
+    setSt('No se pudieron guardar los valores. Revisa tu conexión e inténtalo de nuevo.', 'var(--red)');
+  } finally { btn.disabled = false; }
+}
+async function eliminarValores(mes) {
+  if (!puedeEditar() || !valuaciones.some(v => v.mes === mes)) return;
+  if (!confirm('¿Eliminar los valores de ' + nombreMes(mes) + '? Tus movimientos no cambian.')) return;
+  try { await store.deleteValuation(mes); await cargarValuaciones(true); }
+  catch(error) { setSt('No se pudieron eliminar los valores. Inténtalo de nuevo.', 'var(--red)'); }
+}
+function editarValores(mes) {
+  document.getElementById('v-mes').value = mes; llenarValores();
+}
+function renderValores() {
+  const resumen = document.getElementById('valores-resumen'), hist = document.getElementById('valores-historial');
+  const ultimo = valuaciones[valuaciones.length-1];
+  if (!ultimo) {
+    resumen.innerHTML = '<p class="val-nota">Ingresa una vez al mes los valores por ETF que muestra Racional para ver tu valor de mercado, tu ganancia real y a qué ETF va el próximo aporte.</p>';
+    hist.innerHTML = ''; return;
+  }
+  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
+  const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
+  const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
+  const rec = recomendarCompra(ultimo.valores);
+  resumen.innerHTML = '<div class="val-kpis">' +
+    '<div class="val-kpi"><span>Valor de mercado · ' + nombreMes(ultimo.mes) + '</span><b>' + fmtU(total) + '</b></div>' +
+    '<div class="val-kpi"><span>Capital neto aportado</span><b>' + fmtSignedU(capital) + '</b></div>' +
+    '<div class="val-kpi"><span>Ganancia real</span><b style="color:' + color + '">' + (gan >= 0 ? '+' : '-') + fmtU(gan) + ganPct + '</b></div>' +
+    '</div>' +
+    (rec ? '<div class="val-rec">Próximo aporte, entero a <b>' + rec.etf + '</b> · está en ' + rec.pct.toFixed(1) + '% (objetivo ' + ETF_TARGET[rec.etf].toFixed(1) + '%) y le faltan ' + fmtU(rec.brecha) + ' para llegar.' +
+      '<div class="val-nota">Calculado con los valores de ' + nombreMes(ultimo.mes) + '. Si el mercado se movió mucho, actualízalos antes de comprar. Nunca sugiere vender.</div></div>'
+      : '<div class="val-rec">Todos los ETF están en su objetivo.</div>') +
+    '<p class="val-nota">La ganancia real compara el valor de tus ETF con tus depósitos menos retiros registrados; no incluye saldo sin invertir.</p>';
+  hist.innerHTML = valuaciones.slice().reverse().map(v => {
+    const t = totalValuacion(v), g = t - capitalNetoAl(v.mes);
+    return '<div class="val-row"><span class="val-mes">' + nombreMes(v.mes) + '</span>' +
+      '<span class="val-num">' + fmtU(t) + '</span>' +
+      '<span class="val-num" style="color:' + (g >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (g >= 0 ? '+' : '-') + fmtU(g) + '</span>' +
+      '<button class="btn-edit" title="Editar" aria-label="Editar valores de ' + nombreMes(v.mes) + '" onclick="editarValores(\'' + v.mes + '\')">✎</button>' +
+      '<button class="btn-del" title="Eliminar" aria-label="Eliminar valores de ' + nombreMes(v.mes) + '" onclick="eliminarValores(\'' + v.mes + '\')">✕</button></div>';
+  }).join('');
 }
 
 function exportarJSON() {
@@ -773,7 +899,7 @@ function toggleForm() {
   b.textContent = abrir ? 'Cerrar' : '+ Nuevo movimiento';
 }
 
-function refresh() { updateKPIs(); renderTabla(); renderPortafolio(); renderRendimiento(); }
+function refresh() { updateKPIs(); renderTabla(); renderPortafolio(); renderRendimiento(); renderValores(); }
 
 // Única fórmula del valor estimado (no es valor de mercado):
 // aportes - retiros + rendimiento + dividendos - comisiones.

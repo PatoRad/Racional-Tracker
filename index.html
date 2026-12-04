@@ -93,6 +93,11 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 .val-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid var(--border);font-size:12.5px}
 .val-row .val-mes{flex:1}
 .val-row .val-mes::first-letter{text-transform:uppercase}
+.proy-tabla{width:100%;border-collapse:collapse;margin-bottom:10px;font-size:12.5px}
+.proy-tabla th{font-size:11px;font-weight:500;color:var(--muted);text-align:right;padding:6px 8px;border-bottom:1px solid var(--border)}
+.proy-tabla td{font-family:'JetBrains Mono',monospace;text-align:right;padding:7px 8px;border-bottom:1px solid var(--border)}
+.proy-tabla th:first-child,.proy-tabla td:first-child{text-align:left}
+.proy-tabla td:last-child{color:var(--gold)}
 .val-row .val-num{font-family:'JetBrains Mono',monospace;min-width:96px;text-align:right}
 .field label{font-size:11px;font-weight:500;color:var(--muted)}
 .field input,.field select{font-family:'Inter',sans-serif;font-size:13px;padding:7px 10px;border:1px solid var(--border);border-radius:var(--radius);background:var(--bg);color:var(--text);outline:none}
@@ -439,6 +444,15 @@ tr:hover td{background:rgba(255,255,255,.02)}
         <canvas id="line-canvas" role="img" aria-label="Evolución en el tiempo"></canvas>
       </div>
     </div>
+    <div class="card val-card" id="proy-card">
+      <div class="card-title">Proyección a largo plazo</div>
+      <div class="val-form">
+        <div class="field"><label for="proy-clp">Aporte mensual (CLP)</label><input type="number" id="proy-clp" min="0" step="1000" style="width:130px" oninput="renderProyeccion()"/></div>
+        <div class="field"><label for="proy-tc">CLP por dólar</label><input type="number" id="proy-tc" min="1" step="1" style="width:110px" oninput="renderProyeccion()"/></div>
+      </div>
+      <div id="proy-tabla"></div>
+      <div class="val-nota" id="proy-nota"></div>
+    </div>
   </div>
 
 </div>
@@ -527,7 +541,7 @@ function puedeEditar() {
 }
 function limpiarVistaPrivada() {
   records = []; closeModal();
-  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','valor-actual-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ']) {
+  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','valor-actual-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ','proy-clp','proy-tc']) {
     document.getElementById(id).value = '';
   }
   valuaciones = []; valuacionesUid = null;
@@ -1337,6 +1351,37 @@ function calcXIRR() {
   return { rate: (lo + hi) / 2 * 100, dias: Math.round(dias), fin, mercado: m };
 }
 
+// Proyección de largo plazo: valor actual + aporte mensual, capitalizando mes a mes a tasas anuales fijas.
+const PROY_TASAS = [4, 6, 8], PROY_ANOS = [10, 25, 40], PROY_APORTE_CLP = 50000;
+function proyectar(inicial, mensual, tasaAnual, anos) {
+  const r = Math.pow(1 + tasaAnual / 100, 1 / 12) - 1, n = anos * 12, f = Math.pow(1 + r, n);
+  return inicial * f + (r ? mensual * (f - 1) / r : mensual * n);
+}
+function renderProyeccion() {
+  const tabla = document.getElementById('proy-tabla'), nota = document.getElementById('proy-nota');
+  const clpInp = document.getElementById('proy-clp'), tcInp = document.getElementById('proy-tc');
+  if (!records.length) { tabla.innerHTML = ''; nota.textContent = ''; return; }
+  // Valores por defecto (ya con los movimientos cargados): CLP y tipo de cambio del último depósito,
+  // sin pisar lo que se esté escribiendo.
+  const ultimo = records.filter(r => r.tipo === 'aporte' && r.tc > 0).sort((a,b) => parseFechaHora(a) - parseFechaHora(b)).at(-1);
+  if (clpInp.value === '' && document.activeElement !== clpInp) clpInp.value = ultimo && ultimo.clp > 0 ? ultimo.clp : PROY_APORTE_CLP;
+  if (tcInp.value === '' && document.activeElement !== tcInp) tcInp.value = ultimo ? Math.round(ultimo.tc) : 950;
+  const clp = Number(clpInp.value), tc = Number(tcInp.value), m = resumenMercado();
+  const base = m ? m.total : Math.max(0, totales().valor);
+  if (!(clp >= 0) || !(tc > 0)) {
+    tabla.innerHTML = ''; nota.textContent = 'Ingresa un aporte en CLP y un tipo de cambio mayor que cero.'; return;
+  }
+  const mensual = clp / tc;
+  tabla.innerHTML = '<div style="overflow-x:auto"><table class="proy-tabla"><thead><tr><th>Años</th><th>Aportado</th>' +
+    PROY_TASAS.map(t => '<th>' + t + '% anual</th>').join('') + '</tr></thead><tbody>' +
+    PROY_ANOS.map(a => '<tr><td>' + a + '</td><td>' + fmtU(base + mensual * 12 * a) + '</td>' +
+      PROY_TASAS.map(t => '<td>' + fmtU(proyectar(base, mensual, t, a)) + '</td>').join('') + '</tr>').join('') +
+    '</tbody></table></div>';
+  nota.textContent = 'Parte de ' + fmtU(base) + (m ? ' (valor de mercado de ' + nombreMes(m.mes) + ')' : ' (valor estimado)') +
+    ' y suma ' + fmtU(mensual) + ' al mes (' + clp.toLocaleString('es-CL') + ' CLP a ' + tc.toLocaleString('es-CL') + ' por dólar). ' +
+    'Supone rentabilidades anuales constantes, sin inflación ni cambios del tipo de cambio: es una referencia, no una predicción.';
+}
+
 function renderRendimiento() {
   const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
 
@@ -1388,6 +1433,7 @@ function renderRendimiento() {
     document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
     document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
   } else { pw.style.display='none'; }
+  renderProyeccion();
 
   if(lineChart){lineChart.destroy();lineChart=null;}
   const movs = [...records].filter(r=>['aporte','retiro','rendimiento','dividendo','comision'].includes(r.tipo))

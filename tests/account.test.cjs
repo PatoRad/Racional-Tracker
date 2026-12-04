@@ -331,3 +331,73 @@ test('token tardío de una sesión cancelada no vuelve a abrir el portafolio',as
   resolve({claims:{trackerAccess:true}});await settle();
   assert.equal(app.store.uid,null);assert.equal(app.run('records.length'),0);
 });
+const movementsOf=(app,uid='user-a')=>[...app.db.data.entries()].filter(([key])=>key.startsWith('users/'+uid+'/portfolios/main/movements/')).map(([,data])=>data);
+async function conflictApp(options){
+  const app=await loadApp([fixture()],options);
+  app.context.draft=fixture({monto:20,desc:'Borrador sintético'});
+  app.run('records.push(draft)');
+  app.db.seed('user-a',[fixture({monto:999})]);
+  assert.equal(await app.run('save()'),false);
+  return app;
+}
+test('tras un conflicto se muestran las acciones de sincronización',async()=>{
+  const app=await conflictApp();
+  assert.equal(app.element('sync-actions').hidden,false);assert.equal(app.element('sync-push').hidden,false);
+  assert.match(app.element('sync-reload').textContent,/Descartar/);
+});
+test('sin problemas de nube la barra de sincronización queda oculta',async()=>{
+  const app=await loadApp([fixture()]);
+  app.run('records[0].monto=120');assert.equal(await app.run('save()'),true);
+  assert.equal(app.element('sync-actions').hidden,true);
+});
+test('descartar y recargar trae la nube y deja el borrador en el respaldo',async()=>{
+  const app=await conflictApp();
+  assert.equal(await app.run('recargarDesdeNube()'),true);
+  assert.equal(app.run('records.length'),1);assert.equal(app.run('records[0].monto'),999);
+  assert.equal(app.store.dirty,false);assert.equal(app.store.ready,true);assert.equal(app.element('sync-actions').hidden,true);
+  const backup=JSON.parse(app.storage.get(app.store.key));
+  assert.equal(backup.records.length,2);assert.ok(backup.records.some(r=>r.desc==='Borrador sintético'));
+  assert.equal(app.mockWrites.length,0);
+});
+test('subir la copia local reemplaza la nube contra su revisión vigente',async()=>{
+  const app=await conflictApp();
+  assert.equal(await app.run('subirCopiaLocal()'),true);
+  const cloud=movementsOf(app);
+  assert.equal(cloud.length,2);assert.deepEqual(cloud.map(r=>r.monto).sort((a,b)=>a-b),[20,100]);
+  assert.equal(app.store.dirty,false);assert.equal(app.store.revision,3);assert.equal(app.element('sync-actions').hidden,true);
+});
+test('cancelar las confirmaciones no cambia vista, nube ni respaldo',async()=>{
+  const app=await conflictApp({confirm:false});
+  const backup=app.storage.get(app.store.key);
+  assert.equal(await app.run('subirCopiaLocal()'),false);assert.equal(await app.run('recargarDesdeNube()'),false);
+  assert.equal(app.run('records.length'),2);assert.equal(app.mockWrites.length,0);assert.equal(app.storage.get(app.store.key),backup);
+  assert.equal(movementsOf(app)[0].monto,999);
+});
+test('respaldo recuperado se puede subir a la nube de forma explícita',async()=>{
+  const app=await loadApp([fixture()]);
+  app.storage.set(app.store.key,JSON.stringify({version:2,uid:'user-a',records:[fixture({monto:44})]}));
+  app.run('recuperarRespaldo()');
+  assert.equal(app.element('sync-push').hidden,false);assert.equal(app.mockWrites.length,0);
+  assert.equal(await app.run('subirCopiaLocal()'),true);
+  assert.deepEqual(movementsOf(app).map(r=>r.monto),[44]);assert.equal(app.element('sync-actions').hidden,true);
+});
+test('sin respaldo local posible no descarta los cambios pendientes',async()=>{
+  const app=await conflictApp({storageFails:true});
+  assert.equal(await app.run('recargarDesdeNube()'),false);
+  assert.equal(app.run('records.length'),2);assert.equal(app.store.dirty,true);
+  assert.match(app.element('store-status').textContent,/exporta JSON/);
+});
+test('error de lectura sin cambios locales ofrece solo reintentar',async()=>{
+  const app=await loadApp([fixture()]);
+  app.db.listeners.get(app.store.meta.path).error(Error('unavailable'));
+  assert.equal(app.element('sync-actions').hidden,false);assert.equal(app.element('sync-push').hidden,true);
+  assert.equal(app.element('sync-reload').textContent,'Reintentar');
+  assert.equal(await app.run('recargarDesdeNube()'),true);
+  assert.equal(app.store.ready,true);assert.equal(app.element('sync-actions').hidden,true);
+});
+test('si la nube sigue fallando al reintentar se conserva la copia local',async()=>{
+  const app=await conflictApp();
+  app.store.movements={limit:()=>({get:async()=>{throw Object.assign(Error('offline'),{code:'unavailable'});}})};
+  assert.equal(await app.run('recargarDesdeNube()'),false);
+  assert.equal(app.run('records.length'),2);assert.equal(app.store.dirty,true);assert.equal(app.element('sync-actions').hidden,false);
+});

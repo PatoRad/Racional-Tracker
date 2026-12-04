@@ -160,6 +160,8 @@ tr:hover td{background:rgba(255,255,255,.02)}
   .stat.hero .stat-val{font-size:16px}
 }
 .tbl-wrap{overflow-x:auto}
+.sync-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;padding:12px 16px;margin-bottom:20px;background:var(--surface);border:1px solid var(--red);border-radius:var(--radius);font-size:12.5px;color:var(--text)}
+.sync-bar[hidden]{display:none}
 .tipo-inline{display:none;margin-top:5px}
 .mov-sub{font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--faint);margin-top:3px}
 @media(max-width:600px){
@@ -201,6 +203,12 @@ tr:hover td{background:rgba(255,255,255,.02)}
   </div>
 </div>
 <div class="main" id="app-main" hidden>
+
+  <div class="sync-bar" id="sync-actions" role="alert" hidden>
+    <span id="sync-msg"></span>
+    <button class="btn primary" id="sync-push" onclick="subirCopiaLocal()" hidden>Subir mi copia a la nube</button>
+    <button class="btn" id="sync-reload" onclick="recargarDesdeNube()">Reintentar</button>
+  </div>
 
   <div class="kpis">
     <div class="kpi">
@@ -492,6 +500,10 @@ async function iniciarServicios() {
         document.getElementById('app-main').hidden = !state.uid;
         document.getElementById('private-actions').hidden = !state.uid;
         document.getElementById('auth-panel').hidden = !!state.uid;
+        document.getElementById('sync-actions').hidden = !state.attention;
+        document.getElementById('sync-push').hidden = !state.unsynced;
+        document.getElementById('sync-msg').textContent = state.unsynced ? 'Tus cambios locales no están en la nube.' : 'No se pudo sincronizar con la nube.';
+        document.getElementById('sync-reload').textContent = state.unsynced ? 'Descartar y recargar desde la nube' : 'Reintentar';
         refresh();
         setSt(state.message, state.error ? 'var(--red)' : 'var(--muted)');
       }
@@ -563,6 +575,23 @@ function save() {
 }
 function validarLista(lista) {
   return Array.isArray(lista) && lista.length <= 10000 && lista.every(validarMovimiento);
+}
+let sincronizando = false;
+async function recargarDesdeNube() {
+  if (!store || !store.uid || closing || sincronizando) return false;
+  if (store.dirty && !confirm('Se descartarán los cambios que no están en la nube y se cargará la versión de la nube. Tu copia local queda disponible en "Recuperar respaldo". ¿Continuar?')) return false;
+  sincronizando = true;
+  try { return await store.resync(); } finally { sincronizando = false; }
+}
+async function subirCopiaLocal() {
+  if (!store || !store.uid || closing || sincronizando) return false;
+  if (!confirm('Se reemplazará lo que está en la nube por tu copia local de ' + records.length + ' movimientos. Si hiciste cambios desde otro dispositivo, esos cambios se perderán. Si tienes dudas, cancela y usa "Exportar JSON" primero. ¿Continuar?')) return false;
+  sincronizando = true;
+  try {
+    const ok = await store.pushLocal();
+    if (ok) setSt('✔ Copia local subida a la nube', 'var(--green)', 2500);
+    return ok;
+  } finally { sincronizando = false; }
 }
 function recuperarRespaldo(anterior = false) {
   if (!store || !store.uid) { alert('Inicia sesión para recuperar el respaldo de tu cuenta.'); return; }

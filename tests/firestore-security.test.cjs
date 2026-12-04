@@ -225,3 +225,42 @@ test('Google verificado sin custom claim no tiene acceso aunque el UID coincida'
   await assertFails(db.doc(meta('user-a')).set({schemaVersion:2,revision:1}));
   await assertFails(db.collection(meta('user-a')+'/movements').get());
 });
+const valuacion=(overrides={})=>({fecha:Timestamp.fromDate(new Date('2026-12-01T00:00:00Z')),valores:{VOO:420,VXUS:180,VWO:205,XLE:125,GLDM:95,VNQ:80},...overrides});
+const valRef=(db,uid='user-a',mes='2026-12')=>db.doc(meta(uid)+'/valuaciones/'+mes);
+test('propietario crea, lee, actualiza, lista y borra sus valuaciones sin tocar la revisión',async()=>{
+  const db=owner();await commit(db,'user-a',movement());
+  await assertSucceeds(valRef(db).set(valuacion()));
+  assert.equal((await assertSucceeds(valRef(db).get())).data().valores.VOO,420);
+  await assertSucceeds(valRef(db).set(valuacion({valores:{VOO:430,VNQ:0}})));
+  await assertSucceeds(valRef(db,'user-a','2026-11').set(valuacion()));
+  assert.equal((await assertSucceeds(db.collection(meta('user-a')+'/valuaciones').get())).size,2);
+  await assertSucceeds(valRef(db).delete());
+  assert.equal((await db.doc(meta('user-a')).get()).data().revision,1);
+});
+test('valuaciones ajenas, anónimas o sin claim quedan denegadas',async()=>{
+  await valRef(owner()).set(valuacion());
+  for(const db of [owner('user-b'),env.unauthenticatedContext().firestore(),owner('user-a',{trackerAccess:false}),owner('user-a',{email_verified:false}),owner('user-a',{firebase:{sign_in_provider:'password'}})]) {
+    await assertFails(valRef(db).get());
+    await assertFails(db.collection(meta('user-a')+'/valuaciones').get());
+    await assertFails(valRef(db).set(valuacion({valores:{VOO:1}})));
+    await assertFails(valRef(db).delete());
+  }
+  await assertFails(owner().collectionGroup('valuaciones').get());
+});
+test('valuaciones rechazan meses, campos, ETFs y montos inválidos',async()=>{
+  const db=owner();
+  for(const mes of ['2026-13','2026-00','2026-1','26-12','2026-12-01','abcd-ef'])await assertFails(valRef(db,'user-a',mes).set(valuacion()));
+  const invalid=[{},{fecha:valuacion().fecha},{valores:valuacion().valores},valuacion({role:'admin'}),valuacion({revision:2}),
+    valuacion({valores:{}}),valuacion({valores:{SPY:10}}),valuacion({valores:{VOO:-1}}),valuacion({valores:{VOO:'10'}}),
+    valuacion({valores:{VOO:1e12+1}}),valuacion({valores:{VOO:NaN}}),valuacion({valores:[1,2]}),valuacion({valores:'x'}),
+    valuacion({fecha:'01/12/2026'}),valuacion({fecha:Timestamp.fromDate(new Date('2026-12-01T12:00:00Z'))}),
+    valuacion({fecha:Timestamp.fromDate(new Date('1999-12-31T00:00:00Z'))})];
+  for(const data of invalid)await assertFails(valRef(db).set(data));
+  await assertSucceeds(valRef(db).set(valuacion({valores:{VOO:1e12,GLDM:0}})));
+});
+test('valuaciones solo existen bajo el portafolio main',async()=>{
+  const db=owner();
+  await assertFails(db.doc('users/user-a/portfolios/other/valuaciones/2026-12').set(valuacion()));
+  await assertFails(db.doc('users/user-a/portfolios/other/valuaciones/2026-12').get());
+  await assertFails(db.doc(meta('user-a')+'/valuaciones/2026-12/extra/doc').set(valuacion()));
+});

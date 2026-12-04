@@ -1,4 +1,4 @@
-// Prototipo NO desplegado. Revisar y probar antes de adopción.
+// Reglas vigentes en producción. Todo cambio se prueba en el emulador y se despliega con autorización.
 // Modelo: users/{uid}/portfolios/main {schemaVersion:2, revision:int >=1}.
 // movements/{id}: tipo enum, monto number +/-1e12 (positivo salvo rendimiento),
 // desc string 1..500, fecha timestamp 1900..2200, hora HH:mm o vacía,
@@ -6,6 +6,8 @@
 // trackerAccess es un custom claim emitido solo por administración; no por documentos.
 // No se almacenan roles ni UID proporcionados por el cliente.
 // Toda escritura de movimientos requiere avanzar la revisión en la misma operación.
+// valuaciones/{AAAA-MM}: {fecha timestamp, valores map ETF -> USD 0..1e12}; valores de mercado
+// mensuales copiados de Racional. Independientes de los movimientos: no avanzan la revisión.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -39,6 +41,19 @@ service cloud.firestore {
         data.etf is string && data.etf.size() <= 30 &&
         data.orden is int && data.orden >= 0 && data.orden <= 1000000000000000;
     }
+    function isAmount(v) { return v is number && v >= 0 && v <= 1000000000000; }
+    function isValidValuation(data) {
+      let v = data.valores;
+      return data.keys().hasOnly(['fecha','valores']) &&
+        data.keys().hasAll(['fecha','valores']) &&
+        data.fecha is timestamp && data.fecha == data.fecha.date() &&
+        data.fecha >= timestamp.date(2000,1,1) && data.fecha < timestamp.date(2201,1,1) &&
+        v is map && v.size() >= 1 &&
+        v.keys().hasOnly(['VOO','VXUS','VWO','XLE','GLDM','VNQ']) &&
+        (!('VOO' in v) || isAmount(v.VOO)) && (!('VXUS' in v) || isAmount(v.VXUS)) &&
+        (!('VWO' in v) || isAmount(v.VWO)) && (!('XLE' in v) || isAmount(v.XLE)) &&
+        (!('GLDM' in v) || isAmount(v.GLDM)) && (!('VNQ' in v) || isAmount(v.VNQ));
+    }
     function advancesRevision(uid) {
       let path = /databases/$(database)/documents/users/$(uid)/portfolios/main;
       let after = getAfter(path).data;
@@ -59,6 +74,13 @@ service cloud.firestore {
           id.matches('^[A-Za-z0-9_-]{8,64}$') &&
           isValidMovement(request.resource.data) && advancesRevision(uid);
         allow delete: if portfolioId == 'main' && isOwner(uid) && advancesRevision(uid);
+      }
+      match /valuaciones/{mes} {
+        allow read: if portfolioId == 'main' && isOwner(uid);
+        allow create, update: if portfolioId == 'main' && isOwner(uid) &&
+          mes.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+          isValidValuation(request.resource.data);
+        allow delete: if portfolioId == 'main' && isOwner(uid);
       }
     }
     match /{path=**} { allow read, write: if false; }

@@ -198,3 +198,23 @@ test('Portafolio muestra la distribución por valor de mercado y marca el próxi
   assert.equal((html.match(/próximo aporte/g) || []).length, 1);
   assert.match(html.split('etf-row').find(f => f.includes('>VXUS<')), /próximo aporte/);
 });
+
+test('el gráfico de Rendimiento agrega un punto de valor de mercado por cada mes guardado', async () => {
+  const app = await loadApp([fixture({monto:1000}), fixture({monto:100, fecha:'15/12/2026'})]);
+  const configs = [];
+  app.context.Chart = class { constructor(el, cfg) { configs.push(cfg); } destroy() {} };
+  app.run('renderRendimiento()');
+  let line = configs.filter(c => c.type === 'line').at(-1);
+  assert.equal(line.data.datasets.length, 2);
+  assert.match(app.element('line-title').textContent, /vs\. valor estimado/);
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,4))), valores});
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2027,0,2))), valores:{VOO:500}});
+  await app.run('cargarValuaciones(true)');
+  line = configs.filter(c => c.type === 'line').at(-1);
+  assert.equal(line.data.datasets.length, 3);
+  assert.deepEqual(plain(line.data.labels), ['01/01/2026','04/12/2026','15/12/2026','02/01/2027']);
+  assert.deepEqual(plain(line.data.datasets[2].data), [null, 1105, null, 500]);
+  // Los puntos de mercado no alteran las series contables.
+  assert.deepEqual(plain(line.data.datasets[0].data), [1000, 1000, 1100, 1100]);
+  assert.match(app.element('line-title').textContent, /valor de mercado en el tiempo/);
+});

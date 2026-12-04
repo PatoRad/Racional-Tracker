@@ -44,6 +44,23 @@ test('la tarjeta muestra valor de mercado, ganancia real y recomienda el ETF con
   assert.equal(app.run("recomendarCompra({VOO:35.35,VXUS:18.18,VWO:19.19,XLE:11.11,GLDM:8.08,VNQ:8.08})"), null);
 });
 
+test('recomendación: casi empate (menos de 1 punto) gana el de menor peso; si no, la mayor brecha', async () => {
+  const app = await loadApp([fixture()]);
+  const rec = v => plain(app.run('recomendarCompra(' + JSON.stringify(v) + ')'));
+  // VWO brecha 2,31 y VXUS 2,30 puntos: gana VXUS por tener menor peso (15,9% vs 16,9%).
+  const empate = rec({VOO:148.14,VXUS:61.73,VWO:65.62,XLE:40.65,GLDM:44.66,VNQ:27.99});
+  assert.equal(empate.etf, 'VXUS');
+  assert.ok(Math.abs(empate.brecha - 8.96) < 0.01);
+  // VWO brecha 3 puntos y VNQ 1,5: diferencia >= 1, gana VWO aunque VNQ pese menos.
+  assert.equal(rec({VOO:35.35,VXUS:18.18,VWO:16.19,XLE:11.11,GLDM:12.59,VNQ:6.58}).etf, 'VWO');
+});
+
+test('el historial pone mayúscula solo a la primera letra del mes', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.match(html, /\.val-mes::first-letter\{text-transform:uppercase\}/);
+  assert.doesNotMatch(html, /text-transform:capitalize/);
+});
+
 test('valores incompletos o inválidos no se guardan', async () => {
   const app = await loadApp([fixture()]);
   llenar(app, '2026-12', {...valores, VNQ:''});

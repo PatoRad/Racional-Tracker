@@ -42,6 +42,7 @@ class FakeDB {
     const db=this;
     const query=(n,cursor)=>({startAfter:doc=>query(n,doc),async get() {
       if(db.options.queryDeferred) await db.options.queryDeferred;
+      db.queries=(db.queries||0)+1;
       const after=cursor?.id;
       return {docs:[...db.data.keys()].filter(key=>key.startsWith(path+'/')&&key.slice(path.length+1).indexOf('/')<0&&(!after||key.slice(path.length+1)>after)).sort().slice(0,n).map(key=>db.snapshot(key))};
     }});

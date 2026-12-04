@@ -6,7 +6,6 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com https://www.gstatic.com https://www.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.gstatic.com https://www.google.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://www.google.com https://apis.google.com; frame-src https://www.google.com https://recaptcha.google.com https://contabilidad-4f074.firebaseapp.com https://apis.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"/>
 <title>Libro — Portafolio</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js" integrity="sha512-ZwR1/gSZM3ai6vCdI+LVF1zSq/5HznD3ZSTk7kajkaj4D292NLuduDCO1c/NT8Id+jE58KYLKT7hXnbtryGmMg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" integrity="sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-compat.js" integrity="sha384-cLbh0Cu4dx/85kRPmEgNAXMBIChYFkojdl+72mu8+CktIaQ1u3yBrkyiKnDRkZ2q" crossorigin="anonymous"></script>
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore-compat.js" integrity="sha384-GHWlC9m/51vE+OUgd7/bifFHoPpmxesvM2MyoM0DP8zOuSG6h+e6QsbkCSlvkIWs" crossorigin="anonymous"></script>
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth-compat.js" integrity="sha384-4nmyawBuPA7UcE167bEqFiWjWvbYi/4+pPVJIglWre5cWJrdcMmq1BQJejMsZjFb" crossorigin="anonymous"></script>
@@ -1567,10 +1566,28 @@ function registrarRendimientoAuto() {
 
 }
 
-function exportarExcel() {
+// SheetJS (unos 315 KB comprimidos) se descarga solo al exportar Excel, desde el mismo origen
+// permitido por la CSP y con la misma verificación de integridad (SRI) que tenía en el <head>.
+const XLSX_SRC = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const XLSX_SRI = 'sha512-r22gChDnGvBylk90+2e/ycr3RVrDi8DIOkIGNhJlKfuyQM4tIRAI062MaV8sfjQKYVGjOBaZBOA87z+IhZE9DA==';
+let cargaXLSX = null;
+function cargarXLSX() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!cargaXLSX) cargaXLSX = new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = XLSX_SRC; s.integrity = XLSX_SRI; s.crossOrigin = 'anonymous'; s.referrerPolicy = 'no-referrer';
+    s.onload = () => window.XLSX ? resolve(window.XLSX) : reject(Error('xlsx'));
+    s.onerror = () => reject(Error('xlsx'));
+    document.head.appendChild(s);
+  }).catch(error => { cargaXLSX = null; throw error; });
+  return cargaXLSX;
+}
+async function exportarExcel() {
   if (!store || !store.uid) return;
   if(!records.length){alert('Sin datos para exportar.');return;}
-  const XLSX = window.XLSX;
+  let XLSX;
+  try { XLSX = await cargarXLSX(); }
+  catch(error) { setSt('No se pudo cargar el exportador de Excel. Revisa tu conexión e inténtalo de nuevo.', 'var(--red)'); return; }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
     ['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC'],

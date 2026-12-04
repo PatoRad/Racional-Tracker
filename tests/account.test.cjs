@@ -428,10 +428,33 @@ test('Excel incluye hora, activo y acciones',async()=>{
   const app=await loadApp([fixture({tipo:'compra',etf:'VOO',acciones:0.05,monto:26,hora:'10:30',desc:'Compra VOO'})]);
   const sheets=[];
   app.context.window.XLSX={utils:{book_new:()=>({}),aoa_to_sheet:rows=>{sheets.push(rows);return rows;},book_append_sheet(){}},writeFile(){}};
-  app.run('exportarExcel()');
+  await app.run('exportarExcel()');
   const [header,row]=sheets[0];
   assert.deepEqual(JSON.parse(JSON.stringify(header)),['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC']);
   assert.deepEqual(JSON.parse(JSON.stringify(row)),['01/01/2026','10:30','Compra','Compra VOO','VOO',26,0.05,'','']);
+});
+test('SheetJS no se carga al abrir: se descarga con SRI recién al exportar Excel',async()=>{
+  const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
+  assert.doesNotMatch(html,/<script src="[^"]*xlsx/);
+  const app=await loadApp([fixture()]);
+  const scripts=[];let writes=0;
+  app.context.document.head={appendChild(s){scripts.push(s);app.context.window.XLSX={utils:{book_new:()=>({}),aoa_to_sheet:r=>r,book_append_sheet(){}},writeFile(){writes++;}};s.onload();}};
+  await app.run('exportarExcel()');
+  await app.run('exportarExcel()');
+  assert.equal(scripts.length,1);
+  assert.equal(scripts[0].src,'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');
+  assert.match(scripts[0].integrity,/^sha512-/);
+  assert.equal(scripts[0].crossOrigin,'anonymous');
+  assert.equal(writes,2);
+});
+test('si SheetJS no carga, avisa y permite reintentar',async()=>{
+  const app=await loadApp([fixture()]);
+  let intentos=0;
+  app.context.document.head={appendChild(s){intentos++;s.onerror();}};
+  await app.run('exportarExcel()');
+  assert.match(app.element('store-status').textContent,/No se pudo cargar el exportador de Excel/);
+  await app.run('exportarExcel()');
+  assert.equal(intentos,2);
 });
 test('la meta se guarda por cuenta y vuelve al iniciar sesión otra vez',async()=>{
   const app=await loadApp([fixture()]);

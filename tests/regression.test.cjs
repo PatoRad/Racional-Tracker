@@ -115,17 +115,6 @@ test('sin capital neto positivo la rentabilidad simple no se divide por cero', a
   assert.equal(app.element('kr-pct').textContent, '+0.00%');
 });
 
-test('ajuste automático deja el valor estimado exactamente en el valor ingresado', async () => {
-  const app = await loadApp([
-    fixture({ monto: 100 }),
-    fixture({ tipo: 'rendimiento', monto: -150, desc: 'Pérdida sintética', fecha: '01/02/2026' })
-  ]);
-  app.element('valor-actual-inp').value = '30';
-  app.run('registrarRendimientoAuto()');
-  assert.equal(await app.run('colaGuardado'), true);
-  assert.equal(app.run('totales().valorBruto'), 30);
-  assert.equal(app.run('records.at(-1).monto'), 80);
-});
 
 test('index.html declara una CSP que limita scripts, conexiones y frames', () => {
   const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
@@ -156,4 +145,10 @@ test('menú lateral: abre, cambia de sección, se cierra y se oculta sin sesión
   assert.equal(app.element('menu-btn').hidden, true);
   app.run('abrirMenu()');
   assert.equal(app.element('menu-overlay').hidden, true);
+});
+
+test('Rendimiento ya no registra ajustes desde el valor actual: remite a los valores mensuales', () => {
+  const html = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'index.html'), 'utf8');
+  assert.doesNotMatch(html, /registrarRendimientoAuto|valor-actual-inp/);
+  assert.match(html, /id="valor-actual-nota"[\s\S]*Portafolio → Valores de mercado/);
 });

@@ -90,7 +90,26 @@ test('al iniciar sesión carga el historial ordenado e ignora documentos inváli
   app.db.data.set(VAL+'mal', {fecha, valores});
   await app.run('cargarValuaciones(true)');
   assert.deepEqual(plain(app.run('valuaciones.map(v => v.mes)')), ['2026-10','2026-12']);
+  app.element('v-mes').value = '2026-12';
+  app.run('llenarValores()');
   assert.equal(app.element('v-VOO').value, 420);
+});
+
+test('el formulario parte en el mes en curso y avisa si faltan sus valores', async () => {
+  const app = await loadApp([fixture()]);
+  const actual = app.run('mesActual()');
+  app.db.data.set(VAL+'2020-01', {fecha:new FakeTimestamp(new Date(Date.UTC(2020,0,31))), valores});
+  await app.run('cargarValuaciones(true)');
+  assert.equal(app.element('v-mes').value, actual);
+  assert.equal(app.element('v-VOO').value, '');
+  const html = app.element('valores-resumen').innerHTML;
+  assert.match(html, /class="val-aviso"/);
+  assert.ok(html.includes('Falta ingresar los valores de <b>' + app.run('nombreMes(mesActual())') + '</b>'));
+  assert.match(html, /con los de enero de 2020/);
+  // Al guardar el mes en curso el aviso desaparece.
+  llenar(app, actual, valores);
+  await app.run('guardarValores()');
+  assert.doesNotMatch(app.element('valores-resumen').innerHTML, /val-aviso/);
 });
 
 test('eliminar un mes borra solo esa valuación tras confirmar', async () => {

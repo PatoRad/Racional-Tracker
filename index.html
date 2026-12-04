@@ -90,6 +90,8 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 .val-rec{border:1px solid var(--gold);border-radius:var(--radius);padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.5}
 .val-rec b{color:var(--gold);font-size:15px}
 .val-nota{font-size:11px;color:var(--muted)}
+.val-aviso{background:rgba(201,163,78,.1);border-left:3px solid var(--gold);border-radius:var(--radius);padding:9px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.5}
+.val-aviso b{color:var(--gold)}
 .val-row{display:flex;align-items:center;gap:10px;padding:7px 2px;border-top:1px solid var(--border);font-size:12.5px}
 .val-row .val-mes{flex:1}
 .val-row .val-mes::first-letter{text-transform:uppercase}
@@ -712,7 +714,8 @@ async function cargarValuaciones(forzar = false) {
 }
 function llenarValores() {
   const inp = document.getElementById('v-mes');
-  if (!inp.value) inp.value = valuaciones.length ? valuaciones[valuaciones.length-1].mes : mesActual();
+  // Por defecto el mes en curso: si ya tiene valores se muestran; si no, el formulario queda listo para ingresarlos.
+  if (!inp.value) inp.value = mesActual();
   const v = valuaciones.find(x => x.mes === inp.value);
   for (const e of Object.keys(ETF_TARGET)) document.getElementById('v-'+e).value = v && v.valores[e] !== undefined ? v.valores[e] : '';
 }
@@ -755,7 +758,10 @@ function renderValores() {
   const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
   const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
   const rec = recomendarCompra(ultimo.valores);
-  resumen.innerHTML = '<div class="val-kpis">' +
+  // Recordatorio: si el último mes guardado es anterior al mes en curso, los números pueden estar desactualizados.
+  const aviso = ultimo.mes < mesActual() ? '<div class="val-aviso" role="status">Falta ingresar los valores de <b>' + nombreMes(mesActual()) +
+    '</b>. Mientras tanto, todo se calcula con los de ' + nombreMes(ultimo.mes) + '.</div>' : '';
+  resumen.innerHTML = aviso + '<div class="val-kpis">' +
     '<div class="val-kpi"><span>Valor de mercado · ' + nombreMes(ultimo.mes) + '</span><b>' + fmtU(total) + '</b></div>' +
     '<div class="val-kpi"><span>Capital neto aportado</span><b>' + fmtSignedU(capital) + '</b></div>' +
     '<div class="val-kpi"><span>Ganancia real</span><b style="color:' + color + '">' + (gan >= 0 ? '+' : '-') + fmtU(gan) + ganPct + '</b></div>' +

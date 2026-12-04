@@ -64,6 +64,7 @@ header{background:var(--surface);border-bottom:1px solid var(--border);padding:1
 .menu-overlay{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:55}
 .menu-overlay[hidden]{display:none}
 .menu-group{font-size:11px;font-weight:600;color:var(--muted);margin:18px 12px 6px}
+.menu-nota{font-size:11px;color:var(--faint);margin:8px 12px 0;line-height:1.4}
 .drawer .tab{display:block;width:100%;text-align:left;padding:11px 12px;margin:0;border:none;border-left:2px solid transparent;border-radius:0 var(--radius) var(--radius) 0}
 .drawer .tab:hover{color:var(--text)}
 .drawer .tab.on{color:var(--text);border-left-color:var(--gold);background:var(--bg)}
@@ -244,6 +245,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <button class="btn" onclick="exportarExcel()">Exportar Excel</button>
     <button class="btn" onclick="recuperarRespaldo()">Recuperar respaldo</button>
     <button class="btn" onclick="recuperarRespaldo(true)">Respaldo anterior</button>
+    <div class="menu-nota" id="respaldo-info"></div>
   </span>
 </nav>
 
@@ -761,6 +763,7 @@ async function guardarValores() {
     await store.saveValuation(mes, valores);
     await cargarValuaciones(true);
     setSt('✔ Valores de ' + nombreMes(mes) + ' guardados', 'var(--green)', 2500);
+    ofrecerRespaldo();
   } catch(error) {
     setSt('No se pudieron guardar los valores. Revisa tu conexión e inténtalo de nuevo.', 'var(--red)');
   } finally { btn.disabled = false; }
@@ -804,13 +807,38 @@ function renderValores() {
   }).join('');
 }
 
+// Fecha (AAAA-MM-DD local) de la última descarga de respaldo, guardada solo en este navegador por cuenta.
+function claveRespaldo() { return store && store.uid ? 'libro:v2:' + firebaseConfig.projectId + ':' + store.uid + ':ultimo-respaldo' : null; }
+function hoyISO(d = new Date()) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); }
+function ultimoRespaldo() {
+  const clave = claveRespaldo();
+  try { const v = clave && localStorage.getItem(clave); return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null; } catch(error) { return null; }
+}
+function renderRespaldoInfo() {
+  const el = document.getElementById('respaldo-info'), f = ultimoRespaldo();
+  el.textContent = !store || !store.uid ? '' : f ? 'Último respaldo descargado: ' + f.split('-').reverse().join('/') : 'Aún no descargas un respaldo en este navegador.';
+}
 function exportarJSON() {
   if (!store || !store.uid) return;
-  const blob = new Blob([JSON.stringify({version:2, ownerUid:store.uid, records}, null, 2)], {type:'application/json'});
+  // Incluye los valores mensuales como referencia; Importar JSON solo restaura los movimientos.
+  const blob = new Blob([JSON.stringify({version:2, ownerUid:store.uid, exportado:hoyISO(), records, valuaciones}, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = url; a.download = 'libro-portafolio.json'; a.click();
+  a.href = url; a.download = 'libro-portafolio-' + hoyISO() + '.json'; a.click();
   URL.revokeObjectURL(url);
+  const clave = claveRespaldo();
+  try { if (clave) localStorage.setItem(clave, hoyISO()); } catch(error) { /* Sin almacenamiento local no se recuerda la fecha. */ }
+  renderRespaldoInfo();
+}
+// Al guardar los valores del mes se ofrece un respaldo si el último tiene más de 25 días o no existe.
+function ofrecerRespaldo(hoy = new Date()) {
+  const f = ultimoRespaldo();
+  if (f) {
+    const [y,m,d] = f.split('-').map(Number);
+    if ((hoy - new Date(y, m-1, d)) / 86400000 <= 25) return;
+  }
+  if (confirm((f ? 'Tu último respaldo es del ' + f.split('-').reverse().join('/') + '.' : 'Aún no descargas un respaldo en este navegador.') +
+    ' ¿Descargar ahora un respaldo JSON de tus movimientos y valores?')) exportarJSON();
 }
 const TIPOS_VALIDOS = new Set(['aporte','compra','venta','rendimiento','dividendo','retiro','comision','rebalanceo']);
 function validarMovimiento(r) {
@@ -1195,6 +1223,7 @@ function go(sec, el) {
 function abrirMenu(abrir = true) {
   const menu = document.getElementById('menu'), btn = document.getElementById('menu-btn');
   if (abrir && btn.hidden) return;
+  if (abrir) renderRespaldoInfo();
   menu.classList.toggle('open', abrir);
   menu.inert = !abrir;
   document.getElementById('menu-overlay').hidden = !abrir;

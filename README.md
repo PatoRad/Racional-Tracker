@@ -26,7 +26,7 @@ La sesión real, las reglas, App Check, el guardado y la recuperación del respa
 
 Los respaldos locales son versionados por proyecto y UID, con una generación anterior. La importación de otro propietario se rechaza; los respaldos antiguos requieren confirmación y validación. Se admiten hasta 400 cambios atómicos por operación, 10000 registros y archivos JSON de 2 MB. Las importaciones mayores necesitan un procedimiento de migración separado; no dividir un reemplazo en importaciones sucesivas.
 
-Chart.js se usa para gráficos y SheetJS/XLSX para exportar Excel. Las páginas de diagnóstico se conservan para revisión, pero `_config.yml` las excluye del sitio GitHub Pages. La vista temporal de pruebas usa una lista de publicación independiente.
+`index.html` declara una Content-Security-Policy en `<meta>` que solo permite los orígenes en uso (GitHub Pages, cdnjs, gstatic, Google/reCAPTCHA, APIs de Firebase y el `authDomain`), y los scripts de CDN llevan `integrity` (SRI). Agregar un origen nuevo exige actualizar la CSP y probar el inicio de sesión en el dominio publicado. Chart.js se usa para gráficos y SheetJS/XLSX para exportar Excel. Las páginas de diagnóstico se conservan para revisión, pero `_config.yml` las excluye del sitio GitHub Pages. La vista temporal de pruebas usa una lista de publicación independiente.
 
 **Importante:** este repositorio utiliza **Firebase Firestore, no Supabase**. La configuración pública de Firebase forma parte del código cliente; las reglas Firestore, el control de acceso y cualquier autenticación de producción deben auditarse por separado. Las claves de configuración web no sustituyen a las reglas de autorización.
 

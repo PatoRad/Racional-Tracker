@@ -78,3 +78,51 @@ test('nombre de activo heredado de Object.prototype no contamina cálculos ni pr
   assert.equal(app.run("Object.prototype.hasOwnProperty.call(Object.prototype,'costo')"),false);
   assert.equal(app.run('calcEtfReal().totalCompras'),0);
 });
+test('valor estimado usa una sola fórmula en KPI, panel de rendimiento y ajuste', async () => {
+  const app = await loadApp([
+    fixture({ monto: 1000 }),
+    fixture({ tipo: 'retiro', monto: 400, desc: 'Traspaso sintético', fecha: '01/02/2026' }),
+    fixture({ tipo: 'rendimiento', monto: 50, desc: 'Ajuste sintético', fecha: '01/03/2026' }),
+    fixture({ tipo: 'dividendo', monto: 10, desc: 'Dividendo sintético', fecha: '01/03/2026', etf: 'VOO' }),
+    fixture({ tipo: 'comision', monto: 5, desc: 'Comisión sintética', fecha: '01/03/2026' })
+  ]);
+  const t = app.run('totales()');
+  assert.equal(t.valor, 655);
+  app.run('refresh()');
+  assert.equal(app.element('kv').textContent, '$655.00');
+  assert.match(app.element('stat-row').innerHTML, /\$655\.00/);
+});
+
+test('rentabilidad simple se calcula sobre capital neto (aportes - retiros)', async () => {
+  const app = await loadApp([
+    fixture({ monto: 1000 }),
+    fixture({ tipo: 'retiro', monto: 400, desc: 'Traspaso sintético', fecha: '01/02/2026' }),
+    fixture({ tipo: 'rendimiento', monto: 60, desc: 'Ajuste sintético', fecha: '01/03/2026' })
+  ]);
+  app.run('updateKPIs()');
+  assert.equal(app.element('kr-pct').textContent, '+10.00%');
+  app.run('renderRendimiento()');
+  assert.match(app.element('stat-row2').innerHTML, /\+10\.00%/);
+});
+
+test('sin capital neto positivo la rentabilidad simple no se divide por cero', async () => {
+  const app = await loadApp([
+    fixture({ monto: 100 }),
+    fixture({ tipo: 'retiro', monto: 100, desc: 'Retiro sintético', fecha: '01/02/2026' }),
+    fixture({ tipo: 'rendimiento', monto: 5, desc: 'Ajuste sintético', fecha: '01/03/2026' })
+  ]);
+  app.run('updateKPIs()');
+  assert.equal(app.element('kr-pct').textContent, '+0.00%');
+});
+
+test('ajuste automático deja el valor estimado exactamente en el valor ingresado', async () => {
+  const app = await loadApp([
+    fixture({ monto: 100 }),
+    fixture({ tipo: 'rendimiento', monto: -150, desc: 'Pérdida sintética', fecha: '01/02/2026' })
+  ]);
+  app.element('valor-actual-inp').value = '30';
+  app.run('registrarRendimientoAuto()');
+  assert.equal(await app.run('colaGuardado'), true);
+  assert.equal(app.run('totales().valorBruto'), 30);
+  assert.equal(app.run('records.at(-1).monto'), 80);
+});

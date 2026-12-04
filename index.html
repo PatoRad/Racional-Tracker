@@ -368,7 +368,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
     </div>
     <div class="meta-input-row">
       <label>Meta de portafolio (USD)</label>
-      <input type="number" id="meta-inp" placeholder="ej: 5000" oninput="renderRendimiento()"/>
+      <input type="number" id="meta-inp" placeholder="ej: 5000" oninput="guardarMeta()"/>
     </div>
     <div class="meta-bar-wrap" id="prog-wrap">
       <div class="meta-top"><span id="prog-label">Progreso</span><span id="prog-pct"></span></div>
@@ -504,6 +504,7 @@ async function iniciarServicios() {
         document.getElementById('sync-push').hidden = !state.unsynced;
         document.getElementById('sync-msg').textContent = state.unsynced ? 'Tus cambios locales no están en la nube.' : 'No se pudo sincronizar con la nube.';
         document.getElementById('sync-reload').textContent = state.unsynced ? 'Descartar y recargar desde la nube' : 'Reintentar';
+        if (state.uid) cargarMeta();
         refresh();
         setSt(state.message, state.error ? 'var(--red)' : 'var(--muted)');
       }
@@ -575,6 +576,21 @@ function save() {
 }
 function validarLista(lista) {
   return Array.isArray(lista) && lista.length <= 10000 && lista.every(validarMovimiento);
+}
+// La meta del portafolio se guarda solo en este navegador, separada por proyecto y cuenta.
+function claveMeta() { return store && store.uid ? 'libro:v2:' + firebaseConfig.projectId + ':' + store.uid + ':meta' : null; }
+function guardarMeta() {
+  const clave = claveMeta(), valor = document.getElementById('meta-inp').value;
+  if (clave) { try { if (valor) localStorage.setItem(clave, valor); else localStorage.removeItem(clave); } catch(error) { /* Sin almacenamiento local la meta dura hasta recargar. */ } }
+  renderRendimiento();
+}
+function cargarMeta() {
+  const clave = claveMeta(), inp = document.getElementById('meta-inp');
+  if (!clave || inp.value) return;
+  try {
+    const valor = localStorage.getItem(clave), n = Number(valor);
+    if (valor && Number.isFinite(n) && n > 0 && n <= 1e12) inp.value = valor;
+  } catch(error) { /* Sin almacenamiento local no hay meta guardada. */ }
 }
 let sincronizando = false;
 async function recargarDesdeNube() {
@@ -892,7 +908,13 @@ function agregar() {
   document.getElementById('f-etf-otro-wrap').style.display = document.getElementById('f-etf').value==='OTRO' ? '' : 'none';
 }
 
-function eliminar(i) { if (!puedeEditar() || !Number.isInteger(i) || !records[i]) return; if (!confirm('¿Eliminar este movimiento?')) return; records.splice(i,1); save(); refresh(); }
+function eliminar(i) {
+  if (!puedeEditar() || !Number.isInteger(i) || !records[i]) return;
+  const r = records[i];
+  const detalle = fmtFecha(r.fecha) + ' · ' + (TYPE_LABELS[r.tipo] || r.tipo) + ' · ' + fmtSignedU(r.monto) + ' USD\n' + r.desc;
+  if (!confirm('¿Eliminar este movimiento?\n\n' + detalle)) return;
+  records.splice(i,1); save(); refresh();
+}
 
 function toggleModalFields() {
   const tipo = document.getElementById('m-tipo').value;
@@ -941,13 +963,15 @@ function saveEdit() {
     const etfVal = document.getElementById('m-etf').value;
     etf = etfVal === 'OTRO' ? (document.getElementById('m-etf-otro').value.trim() || 'Otro') : etfVal;
   }
+  // CLP y TC solo aplican a depósitos y retiros; si el campo está oculto no se guarda.
+  const usaClpTc = tipo === 'aporte' || tipo === 'retiro';
   const editado = {
     ...records[editIdx],
     desc:  document.getElementById('m-desc').value.trim()||records[editIdx].desc,
     monto: parseFloat(document.getElementById('m-monto').value)||0,
     tipo:  tipo,
-    clp:   parseFloat(document.getElementById('m-clp').value)||0,
-    tc:    parseFloat(document.getElementById('m-tc').value)||0,
+    clp:   usaClpTc ? (parseFloat(document.getElementById('m-clp').value)||0) : 0,
+    tc:    usaClpTc ? (parseFloat(document.getElementById('m-tc').value)||0) : 0,
     fecha: fd,
     hora:  document.getElementById('m-hora').value || '',
     acciones: (tipo==='compra'||tipo==='venta') ? (parseFloat(document.getElementById('m-acciones').value)||0) : 0,
@@ -1214,8 +1238,8 @@ function exportarExcel() {
   const XLSX = window.XLSX;
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
-    ['Fecha','Tipo','Nota','Monto (USD)','CLP','TC'],
-    ...records.map(r=>[r.fecha,r.tipo,r.desc,r.monto,r.clp||'',r.tc||''])
+    ['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC'],
+    ...records.map(r=>[r.fecha,r.hora||'',TYPE_LABELS[r.tipo]||r.tipo,r.desc,r.etf||'',r.monto,r.acciones||'',r.clp||'',r.tc||''])
   ]),'Movimientos');
   XLSX.writeFile(wb,'libro_'+hoy().replace(/\//g,'-')+'.xlsx');
 }

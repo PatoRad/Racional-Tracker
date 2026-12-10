@@ -533,3 +533,20 @@ test('tras agregar una compra la nota automática queda lista para la siguiente'
   app.element('f-desc').value='Depósito sintético';app.element('f-monto').value='10';app.run('agregar()');
   assert.equal(app.element('f-desc').value,'');
 });
+test('agregar o editar con fecha futura pide confirmación y cancelar no guarda',async()=>{
+  const app=await loadApp([fixture()],{confirm:false});
+  const futura=(()=>{const d=new Date();d.setFullYear(d.getFullYear()+1);return d.toISOString().slice(0,10);})();
+  app.element('f-tipo').value='aporte';app.element('f-desc').value='Depósito sintético';app.element('f-monto').value='10';
+  app.element('f-fecha').value=futura;app.run('agregar()');
+  assert.match(app.calls.confirmations.at(-1),/posterior a hoy/);
+  assert.equal(app.run('records.length'),1);
+  // Hoy no pregunta.
+  const antes=app.calls.confirmations.length;
+  app.element('f-fecha').value='';app.element('f-desc').value='Depósito de hoy';app.element('f-monto').value='10';app.run('agregar()');
+  assert.equal(app.calls.confirmations.length,antes);
+  assert.equal(app.run('records.length'),2);
+  // Editar cambiando a fecha futura también pregunta; editar sin tocar la fecha no.
+  app.run('openEdit(0)');app.element('m-fecha').value=futura;app.run('saveEdit()');
+  assert.match(app.calls.confirmations.at(-1),/posterior a hoy/);
+  assert.equal(app.run('records[0].fecha'),'01/01/2026');
+});

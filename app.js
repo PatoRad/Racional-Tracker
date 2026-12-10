@@ -620,6 +620,12 @@ function calcUSD() {
   if (clp > 0 && tc > 0) document.getElementById('f-monto').value = (clp/tc).toFixed(2);
 }
 
+// Una fecha posterior a hoy suele ser un error de tipeo (por ejemplo el año) y desordena XIRR y gráficos.
+function confirmarFechaFutura(fecha, ahora = new Date()) {
+  const finHoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() + 1).getTime();
+  return parseDate(fecha).getTime() < finHoy || confirm('La fecha ' + fecha + ' es posterior a hoy. ¿Guardar igual?');
+}
+
 function agregar() {
   if (!puedeEditar()) return;
   const desc  = document.getElementById('f-desc').value.trim();
@@ -639,6 +645,7 @@ function agregar() {
   const acciones = (tipo === 'compra' || tipo === 'venta') ? (parseFloat(document.getElementById('f-acciones').value)||0) : 0;
   const nuevo = {tipo, monto: tipo === 'rendimiento' ? monto : Math.abs(monto), desc, fecha, hora, clp, tc, etf, acciones};
   if (!validarMovimiento(nuevo)) { alert('Movimiento inválido: revisa fecha, monto y unidades.'); return; }
+  if (!confirmarFechaFutura(fecha)) return;
   records.push(nuevo);
   save(); refresh();
   document.getElementById('f-desc').value='';
@@ -725,6 +732,7 @@ function saveEdit() {
     etf:   etf,
   };
   if (!validarMovimiento(editado)) { alert('Movimiento inválido.'); return; }
+  if (editado.fecha !== records[editIdx].fecha && !confirmarFechaFutura(editado.fecha)) return;
   records[editIdx] = editado;
   save(); refresh(); closeModal();
 }

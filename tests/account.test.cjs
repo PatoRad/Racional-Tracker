@@ -465,6 +465,14 @@ test('la meta se guarda por cuenta y vuelve al iniciar sesión otra vez',async()
   app.element('meta-inp').value='-10';app.run('guardarMeta()');
   assert.equal([...app.storage.keys()].some(k=>k.endsWith(':meta')),false);
 });
+test('escribir la meta actualiza la barra sin redibujar los gráficos',async()=>{
+  const app=await loadApp([fixture({monto:1000})]);
+  let charts=0;app.context.Chart=class{constructor(){charts++;}destroy(){}};
+  app.element('meta-inp').value='4000';app.run('guardarMeta()');
+  assert.equal(charts,0);
+  assert.equal(app.element('prog-pct').textContent,'25%');
+  assert.equal(app.element('prog-wrap').style.display,'block');
+});
 test('guardar relee los movimientos una sola vez y queda sincronizado con la nube',async()=>{
   const app=await loadApp([fixture()]);
   app.db.queries=0;

@@ -666,7 +666,7 @@ function guardarMeta() {
   // Misma regla que al cargarla: una meta inválida no se guarda (antes desaparecía al recargar).
   const n = Number(valor), valida = valor !== '' && Number.isFinite(n) && n > 0 && n <= 1e12;
   if (clave) { try { if (valida) localStorage.setItem(clave, valor); else localStorage.removeItem(clave); } catch(error) { /* Sin almacenamiento local la meta dura hasta recargar. */ } }
-  renderRendimiento();
+  renderMeta();
 }
 function cargarMeta() {
   const clave = claveMeta(), inp = document.getElementById('meta-inp');
@@ -1066,8 +1066,9 @@ function renderTabla() {
   let list = tabFiltro==='todos' ? records.slice() : records.filter(r=>r.tipo===tabFiltro);
   if (!list.length) { tb.innerHTML='<tr><td colspan="5" class="empty">Sin movimientos aún</td></tr>'; return; }
   list.sort((a,b)=> sortOrden==='recientes' ? parseFechaHora(b)-parseFechaHora(a) : parseFechaHora(a)-parseFechaHora(b));
+  const indice = new Map(records.map((r, i) => [r, i]));   // evita buscar cada fila con indexOf (lento con miles)
   tb.innerHTML = list.map(r => {
-    const idx = records.indexOf(r);
+    const idx = indice.get(r);
     const col = TYPE_COLORS[r.tipo] || 'var(--muted)';
     const pill = `<span class="tipo-pill" style="color:${col};border-color:color-mix(in srgb, ${col} 35%, transparent);background:color-mix(in srgb, ${col} 10%, transparent)">${esc(TYPE_LABELS[r.tipo]||r.tipo)}</span>`;
     const sign = typeof TYPE_SIGN[r.tipo]==='function' ? TYPE_SIGN[r.tipo](r) : (TYPE_SIGN[r.tipo]||'');
@@ -1528,6 +1529,21 @@ function renderProyeccion() {
     '"Sin rentabilidad" es ese valor más los aportes, sin ganancias. Supone rentabilidades anuales constantes, sin inflación ni cambios del tipo de cambio: es una referencia, no una predicción.';
 }
 
+// Barra de progreso hacia la meta; se actualiza sola al escribir la meta, sin redibujar los gráficos.
+function renderMeta() {
+  const m = resumenMercado(), actual = m ? m.total : totales().valor;
+  const meta = parseFloat(document.getElementById('meta-inp').value)||0;
+  const pw = document.getElementById('prog-wrap');
+  if(meta>0){
+    const p = Math.min(Math.round(actual/meta*100),100);
+    pw.style.display='block';
+    document.getElementById('prog-pct').textContent = p+'%';
+    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
+    document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
+    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
+  } else { pw.style.display='none'; }
+}
+
 function renderRendimiento() {
   const {aportes, dividendos, rendNeto: rend, retiros, comis, valor, pct} = totales();
 
@@ -1568,17 +1584,7 @@ function renderRendimiento() {
         '. Pondera cuándo entró cada depósito.' + (xirr.dias < 365 ? ' Con menos de 1 año de historial es poco confiable: una ganancia chica en pocos meses se proyecta muy exagerada.' : '');
     } else { xn.style.display = 'none'; }
   }
-  const meta = parseFloat(document.getElementById('meta-inp').value)||0;
-  const pw = document.getElementById('prog-wrap');
-  const actual = m ? m.total : valor;
-  if(meta>0){
-    const p = Math.min(Math.round(actual/meta*100),100);
-    pw.style.display='block';
-    document.getElementById('prog-pct').textContent = p+'%';
-    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
-    document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
-    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
-  } else { pw.style.display='none'; }
+  renderMeta();
   renderProyeccion();
   renderConstancia();
 

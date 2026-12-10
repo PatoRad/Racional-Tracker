@@ -662,7 +662,7 @@ function claveMeta() { return store && store.uid ? 'libro:v2:' + firebaseConfig.
 function guardarMeta() {
   const clave = claveMeta(), valor = document.getElementById('meta-inp').value;
   if (clave) { try { if (valor) localStorage.setItem(clave, valor); else localStorage.removeItem(clave); } catch(error) { /* Sin almacenamiento local la meta dura hasta recargar. */ } }
-  renderRendimiento();
+  renderMeta();
 }
 function cargarMeta() {
   const clave = claveMeta(), inp = document.getElementById('meta-inp');
@@ -716,10 +716,16 @@ function recomendarCompra(valores) {
   const puntos = c => ETF_TARGET[c.etf] - c.pct, max = Math.max(...candidatos.map(puntos));
   return candidatos.filter(c => max - puntos(c) < 1).reduce((a, b) => b.pct < a.pct ? b : a);
 }
-// Capital neto (depósitos - retiros) registrado hasta el último día del mes.
-function capitalNetoAl(mes) {
-  const [y,m] = mes.split('-').map(Number), fin = new Date(y, m, 1).getTime();
-  return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t < fin; })).capitalNeto;
+// Hasta dónde mide una valuación: el fin del día en que se guardó, sin pasar del fin de su mes.
+// Un depósito posterior no está en esos valores y no debe restarse de la ganancia real.
+function corteValuacion(v) {
+  const [y,m,d] = v.fecha.split('-').map(Number), [vy,vm] = v.mes.split('-').map(Number);
+  return new Date(Math.min(new Date(y, m-1, d, 23, 59, 59, 999).getTime(), new Date(vy, vm, 0, 23, 59, 59, 999).getTime()));
+}
+// Capital neto (depósitos - retiros) registrado hasta el corte de una valuación.
+function capitalNetoAl(v) {
+  const fin = corteValuacion(v).getTime();
+  return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t <= fin; })).capitalNeto;
 }
 // Relee los valores mensuales; el resultado llega por onState y se redibuja todo.
 async function cargarValuaciones() {
@@ -782,7 +788,7 @@ function renderValores() {
     resumen.innerHTML = '<p class="val-nota">Ingresa una vez al mes los valores por ETF que muestra Racional para ver tu valor de mercado, tu ganancia real y a qué ETF va el próximo aporte.</p>';
     hist.innerHTML = ''; return;
   }
-  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
+  const total = totalValuacion(ultimo), capital = capitalNetoAl(ultimo), gan = total - capital;
   const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
   const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
   const rec = recomendarCompra(ultimo.valores);
@@ -794,9 +800,9 @@ function renderValores() {
     (rec ? '<div class="val-rec">Próximo aporte, entero a <b>' + rec.etf + '</b> · está en ' + rec.pct.toFixed(1) + '% (objetivo ' + ETF_TARGET[rec.etf].toFixed(1) + '%) y le faltan ' + fmtU(rec.brecha) + ' para llegar.' +
       '<div class="val-nota">Calculado con los valores de ' + nombreMes(ultimo.mes) + '. Si el mercado se movió mucho, actualízalos antes de comprar. Nunca sugiere vender.</div></div>'
       : '<div class="val-rec">Todos los ETF están en su objetivo.</div>') +
-    '<p class="val-nota">La ganancia real compara el valor de tus ETF con tus depósitos menos retiros registrados; no incluye saldo sin invertir.</p>';
+    '<p class="val-nota">La ganancia real compara el valor de tus ETF con tus depósitos menos retiros registrados hasta el día en que guardaste esos valores; no incluye saldo sin invertir.</p>';
   hist.innerHTML = valuaciones.slice().reverse().map(v => {
-    const t = totalValuacion(v), g = t - capitalNetoAl(v.mes);
+    const t = totalValuacion(v), g = t - capitalNetoAl(v);
     return '<div class="val-row"><span class="val-mes">' + nombreMes(v.mes) + '</span>' +
       '<span class="val-num">' + fmtU(t) + '</span>' +
       '<span class="val-num" style="color:' + (g >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (g >= 0 ? '+' : '-') + fmtU(g) + '</span>' +
@@ -818,6 +824,9 @@ function renderRespaldoInfo() {
 }
 function exportarJSON() {
   if (!store || !store.uid) return;
+  // Antes de cargar, records está vacío: un respaldo así no sirve y además marcaría la fecha de respaldo.
+  // Se permite si hay una copia local sin subir (store.dirty).
+  if (!store.loaded && !store.dirty) { alert('Espera a que cargue tu portafolio antes de exportar.'); return; }
   // Incluye los valores mensuales como referencia; Importar JSON solo restaura los movimientos.
   const blob = new Blob([JSON.stringify({version:2, ownerUid:store.uid, exportado:hoyISO(), records, valuaciones}, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -998,11 +1007,11 @@ function renderTabla() {
     b.style.display = (t === 'todos' || t === tabFiltro || records.some(r => r.tipo === t)) ? '' : 'none';
   });
   const tb = document.getElementById('tbody');
-  let list = tabFiltro==='todos' ? records.slice() : records.filter(r=>r.tipo===tabFiltro);
+  // Cada fila lleva su posición en records desde el inicio (buscarla por fila era cuadrático).
+  const list = records.map((r, idx) => ({r, idx, t: parseFechaHora(r)})).filter(x => tabFiltro==='todos' || x.r.tipo===tabFiltro);
   if (!list.length) { tb.innerHTML='<tr><td colspan="5" class="empty">Sin movimientos aún</td></tr>'; return; }
-  list.sort((a,b)=> sortOrden==='recientes' ? parseFechaHora(b)-parseFechaHora(a) : parseFechaHora(a)-parseFechaHora(b));
-  tb.innerHTML = list.map(r => {
-    const idx = records.indexOf(r);
+  list.sort((a,b)=> sortOrden==='recientes' ? b.t-a.t : a.t-b.t);
+  tb.innerHTML = list.map(({r, idx}) => {
     const col = TYPE_COLORS[r.tipo] || 'var(--muted)';
     const pill = `<span class="tipo-pill" style="color:${col};border-color:color-mix(in srgb, ${col} 35%, transparent);background:color-mix(in srgb, ${col} 10%, transparent)">${esc(TYPE_LABELS[r.tipo]||r.tipo)}</span>`;
     const sign = typeof TYPE_SIGN[r.tipo]==='function' ? TYPE_SIGN[r.tipo](r) : (TYPE_SIGN[r.tipo]||'');
@@ -1160,7 +1169,8 @@ function saveEdit() {
   const editado = {
     ...records[editIdx],
     desc:  document.getElementById('m-desc').value.trim()||records[editIdx].desc,
-    monto: parseFloat(document.getElementById('m-monto').value)||0,
+    // Igual que al agregar: valor absoluto salvo en rendimiento, que puede ser negativo.
+    monto: tipo === 'rendimiento' ? (parseFloat(document.getElementById('m-monto').value)||0) : Math.abs(parseFloat(document.getElementById('m-monto').value)||0),
     tipo:  tipo,
     clp:   usaClpTc ? (parseFloat(document.getElementById('m-clp').value)||0) : 0,
     tc:    usaClpTc ? (parseFloat(document.getElementById('m-tc').value)||0) : 0,
@@ -1362,16 +1372,15 @@ function renderPortafolio() {
 function resumenMercado() {
   const ultimo = valuaciones[valuaciones.length-1];
   if (!ultimo) return null;
-  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
-  return {mes: ultimo.mes, fecha: ultimo.fecha, total, gan, pct: capital > 0 ? gan / capital * 100 : null};
+  const total = totalValuacion(ultimo), capital = capitalNetoAl(ultimo), gan = total - capital;
+  return {mes: ultimo.mes, fecha: ultimo.fecha, corte: corteValuacion(ultimo), total, gan, pct: capital > 0 ? gan / capital * 100 : null};
 }
 
 // Con un valor de mercado guardado, el XIRR termina ese día con ese valor y solo cuenta los
 // depósitos y retiros hasta entonces. Sin él, usa el valor estimado al último movimiento.
 function calcXIRR() {
   const m = resumenMercado(), flujos = [];
-  const [cy, cm, cd] = m ? m.fecha.split('-').map(Number) : [];
-  const corte = m ? new Date(cy, cm - 1, cd, 23, 59, 59) : null;
+  const corte = m ? m.corte : null;
   records.forEach(r => {
     const t = parseFechaHora(r);
     if (corte && t > corte) return;
@@ -1456,6 +1465,21 @@ function renderProyeccion() {
     'Supone rentabilidades anuales constantes, sin inflación ni cambios del tipo de cambio: es una referencia, no una predicción.';
 }
 
+// Barra de progreso hacia la meta. Escribir la meta solo actualiza esto, sin redibujar gráficos.
+function renderMeta() {
+  const m = resumenMercado();
+  const meta = parseFloat(document.getElementById('meta-inp').value)||0;
+  const pw = document.getElementById('prog-wrap');
+  const actual = m ? m.total : totales().valor;
+  if(meta>0){
+    const p = Math.min(Math.round(actual/meta*100),100);
+    pw.style.display='block';
+    document.getElementById('prog-pct').textContent = p+'%';
+    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
+    document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
+    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
+  } else { pw.style.display='none'; }
+}
 function renderRendimiento() {
   const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
 
@@ -1496,17 +1520,7 @@ function renderRendimiento() {
         '. Pondera cuándo entró cada depósito.' + (xirr.dias < 365 ? ' Con menos de 1 año de historial es poco confiable: una ganancia chica en pocos meses se proyecta muy exagerada.' : '');
     } else { xn.style.display = 'none'; }
   }
-  const meta = parseFloat(document.getElementById('meta-inp').value)||0;
-  const pw = document.getElementById('prog-wrap');
-  const actual = m ? m.total : valor;
-  if(meta>0){
-    const p = Math.min(Math.round(actual/meta*100),100);
-    pw.style.display='block';
-    document.getElementById('prog-pct').textContent = p+'%';
-    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
-    document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
-    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
-  } else { pw.style.display='none'; }
+  renderMeta();
   renderProyeccion();
   renderConstancia();
 

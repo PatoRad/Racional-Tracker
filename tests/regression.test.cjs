@@ -152,3 +152,46 @@ test('Rendimiento ya no registra ajustes desde el valor actual: remite a los val
   assert.doesNotMatch(html, /registrarRendimientoAuto|valor-actual-inp/);
   assert.match(html, /id="valor-actual-nota"[\s\S]*Portafolio → Valores de mercado/);
 });
+
+test('editar trata el signo del monto igual que agregar', async () => {
+  const app = await loadApp([fixture({tipo:'compra', etf:'VOO', monto:100, acciones:1, desc:'Compra VOO'}), fixture({tipo:'rendimiento', monto:10, desc:'Ajuste'})]);
+  app.run('openEdit(0)');
+  app.element('m-monto').value = '-50'; app.element('m-fecha').value = '2026-01-01';
+  app.run('saveEdit()');
+  assert.equal(app.run('records[0].monto'), 50);
+  // El rendimiento sí puede ser negativo.
+  app.run('openEdit(1)');
+  app.element('m-monto').value = '-7'; app.element('m-fecha').value = '2026-01-01';
+  app.run('saveEdit()');
+  assert.equal(app.run('records[1].monto'), -7);
+  assert.equal(app.alerts.length, 0);
+});
+
+test('la tabla no busca cada fila en toda la lista y sus botones apuntan al movimiento correcto', async () => {
+  const lista = Array.from({length:300}, (_, i) => fixture({monto:i+1, desc:'Mov '+i, fecha:String(1+i%28).padStart(2,'0')+'/'+String(1+i%12).padStart(2,'0')+'/2026'}));
+  const app = await loadApp(lista);
+  const busquedas = app.run(`(() => { let n = 0; const o = Array.prototype.indexOf;
+    Array.prototype.indexOf = function(...a) { if (this === records) n++; return o.apply(this, a); };
+    try { renderTabla(); } finally { Array.prototype.indexOf = o; } return n; })()`);
+  assert.equal(busquedas, 0);
+  const html = app.element('tbody').innerHTML;
+  for (const fila of html.split('<tr>').slice(1, 20)) {
+    const idx = Number(fila.match(/openEdit\((\d+)\)/)[1]);
+    assert.ok(fila.includes('>' + app.run('records[' + idx + '].desc') + '<'), 'fila ' + idx);
+    assert.match(fila, new RegExp('eliminar\\(' + idx + '\\)'));
+  }
+});
+
+test('escribir la meta actualiza el progreso sin redibujar gráficos', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  let graficos = 0;
+  app.context.Chart = class { constructor() { graficos++; } destroy() {} };
+  app.element('meta-inp').value = '4000';
+  app.run('guardarMeta()');
+  assert.equal(graficos, 0);
+  assert.equal(app.element('prog-pct').textContent, '25%');
+  assert.equal(app.element('prog-wrap').style.display, 'block');
+  app.element('meta-inp').value = '';
+  app.run('guardarMeta()');
+  assert.equal(app.element('prog-wrap').style.display, 'none');
+});

@@ -301,3 +301,23 @@ test('si falla la carga de valores avisa en la tarjeta y reintenta con la siguie
   assert.doesNotMatch(app.element('valores-resumen').innerHTML, /No se pudieron cargar/);
   assert.match(app.element('valores-resumen').innerHTML, /\$1,105\.00/);
 });
+
+test('un depósito posterior a la fecha de los valores no se resta de la ganancia real', async () => {
+  // Valores guardados el 04/12 (incluyen el depósito de 1000); el depósito del 27/12 aún no está en ellos.
+  const app = await loadApp([fixture({monto:1000, fecha:'01/12/2026'}), fixture({monto:300, fecha:'27/12/2026'})]);
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,4))), valores});
+  await app.run('cargarValuaciones(true)');
+  const m = plain(app.run('resumenMercado()'));
+  assert.equal(m.gan, 105);
+  assert.equal(app.element('kr').textContent, '+$105.00');
+  assert.match(app.element('valores-resumen').innerHTML, /Ganancia real<\/span><b[^>]*>\+\$105\.00 \(\+10\.5%\)/);
+  // El historial del mes usa el mismo corte que la tarjeta.
+  assert.match(app.element('valores-historial').innerHTML, /\+\$105\.00/);
+});
+
+test('valores de un mes guardados al mes siguiente cortan al fin de su mes', async () => {
+  const app = await loadApp([fixture({monto:1000, fecha:'15/11/2026'}), fixture({monto:300, fecha:'01/12/2026'})]);
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,3))), valores});
+  await app.run('cargarValuaciones(true)');
+  assert.equal(plain(app.run('resumenMercado()')).gan, 105);
+});

@@ -17,7 +17,7 @@
     {simbolo:'VNQ',  objetivo:8,  nombre:'Real Estate',  color:'#8b5cf6'},
   ];
   const SIMBOLOS = ETFS.map(e => e.simbolo);
-  const por = campo => Object.fromEntries(ETFS.map(e => [e.simbolo, e[campo]]));
+  const por = campo => Object.freeze(Object.fromEntries(ETFS.map(e => [e.simbolo, e[campo]])));
   const TIPOS = ['aporte','compra','venta','rendimiento','dividendo','retiro','comision','rebalanceo'];
   // Campos que se guardan en la nube por movimiento (el id es el nombre del documento).
   const CAMPOS = ['tipo','monto','desc','fecha','hora','clp','tc','etf','acciones','orden'];

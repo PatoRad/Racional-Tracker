@@ -662,7 +662,7 @@ function claveMeta() { return store && store.uid ? 'libro:v2:' + firebaseConfig.
 function guardarMeta() {
   const clave = claveMeta(), valor = document.getElementById('meta-inp').value;
   if (clave) { try { if (valor) localStorage.setItem(clave, valor); else localStorage.removeItem(clave); } catch(error) { /* Sin almacenamiento local la meta dura hasta recargar. */ } }
-  renderRendimiento();
+  renderMeta();
 }
 function cargarMeta() {
   const clave = claveMeta(), inp = document.getElementById('meta-inp');
@@ -1465,6 +1465,21 @@ function renderProyeccion() {
     'Supone rentabilidades anuales constantes, sin inflación ni cambios del tipo de cambio: es una referencia, no una predicción.';
 }
 
+// Barra de progreso hacia la meta. Escribir la meta solo actualiza esto, sin redibujar gráficos.
+function renderMeta() {
+  const m = resumenMercado();
+  const meta = parseFloat(document.getElementById('meta-inp').value)||0;
+  const pw = document.getElementById('prog-wrap');
+  const actual = m ? m.total : totales().valor;
+  if(meta>0){
+    const p = Math.min(Math.round(actual/meta*100),100);
+    pw.style.display='block';
+    document.getElementById('prog-pct').textContent = p+'%';
+    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
+    document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
+    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
+  } else { pw.style.display='none'; }
+}
 function renderRendimiento() {
   const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
 
@@ -1505,17 +1520,7 @@ function renderRendimiento() {
         '. Pondera cuándo entró cada depósito.' + (xirr.dias < 365 ? ' Con menos de 1 año de historial es poco confiable: una ganancia chica en pocos meses se proyecta muy exagerada.' : '');
     } else { xn.style.display = 'none'; }
   }
-  const meta = parseFloat(document.getElementById('meta-inp').value)||0;
-  const pw = document.getElementById('prog-wrap');
-  const actual = m ? m.total : valor;
-  if(meta>0){
-    const p = Math.min(Math.round(actual/meta*100),100);
-    pw.style.display='block';
-    document.getElementById('prog-pct').textContent = p+'%';
-    document.getElementById('prog-label').textContent = actual>=meta?'Meta alcanzada ✓':'Progreso hacia la meta';
-    document.getElementById('prog-fill').style.width = Math.max(0,p)+'%';
-    document.getElementById('prog-fill').style.background = actual>=meta?'var(--green)':'var(--gold)';
-  } else { pw.style.display='none'; }
+  renderMeta();
   renderProyeccion();
   renderConstancia();
 

@@ -181,3 +181,17 @@ test('la tabla no busca cada fila en toda la lista y sus botones apuntan al movi
     assert.match(fila, new RegExp('eliminar\\(' + idx + '\\)'));
   }
 });
+
+test('escribir la meta actualiza el progreso sin redibujar gráficos', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  let graficos = 0;
+  app.context.Chart = class { constructor() { graficos++; } destroy() {} };
+  app.element('meta-inp').value = '4000';
+  app.run('guardarMeta()');
+  assert.equal(graficos, 0);
+  assert.equal(app.element('prog-pct').textContent, '25%');
+  assert.equal(app.element('prog-wrap').style.display, 'block');
+  app.element('meta-inp').value = '';
+  app.run('guardarMeta()');
+  assert.equal(app.element('prog-wrap').style.display, 'none');
+});

@@ -695,7 +695,7 @@ async function subirCopiaLocal() {
 }
 function recuperarRespaldo(anterior = false) {
   if (!store || !store.uid) { alert('Inicia sesión para recuperar el respaldo de tu cuenta.'); return; }
-  if (!confirm('Recuperar el respaldo en la vista local? No se enviará automáticamente a la nube. Exporta JSON antes de recargar.')) return;
+  if (!confirm('¿Recuperar el respaldo en la vista local? No se enviará automáticamente a la nube. Exporta JSON antes de recargar.')) return;
   try { store.restore(anterior); }
   catch(error) { alert('No hay un respaldo válido de esta cuenta disponible.'); }
 }

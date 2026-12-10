@@ -118,6 +118,10 @@ test('desde el día 27 pide actualizar los valores si son de antes del depósito
   await app.run('cargarValuaciones(true)');
   assert.equal(aviso(2026, 12, 28), '');
   assert.match(aviso(2027, 1, 27), /del 27\/12\/2026/);
+  // Corregir un mes antiguo después del 27 no cuenta como actualizar el mes en curso.
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2027,0,28))), valores});
+  await app.run('cargarValuaciones(true)');
+  assert.match(aviso(2027, 1, 28), /<b>enero de 2027<\/b>[\s\S]*del 27\/12\/2026/);
 });
 
 test('eliminar un mes borra solo esa valuación tras confirmar', async () => {
@@ -180,6 +184,11 @@ test('XIRR usa el valor de mercado a su fecha e ignora depósitos posteriores', 
   assert.ok(x.rate > 9.9 && x.rate < 10.2, 'XIRR ' + x.rate);
   assert.ok(Math.abs(x.dias - 365) <= 1, "días " + x.dias);
   assert.match(app.element('xirr-nota').textContent, /valor de mercado de diciembre de 2026 \(\$1,100\.00/);
+  // Diciembre cargado tarde (el 20/01): el corte sigue siendo fin de diciembre, sin el depósito del 15/01.
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2027,0,20))), valores:{VOO:1100}});
+  await app.run('cargarValuaciones(true)');
+  const tarde = plain(app.run('calcXIRR()'));
+  assert.ok(tarde.rate > 9.9 && tarde.rate < 10.2, 'XIRR ' + tarde.rate);
 });
 
 test('la ganancia real solo resta los depósitos hasta la fecha de los valores guardados', async () => {

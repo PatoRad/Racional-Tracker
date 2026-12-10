@@ -720,10 +720,13 @@ function recomendarCompra(valores) {
 // Capital neto (depósitos - retiros) registrado hasta el corte de una valuación: el fin del día en que se
 // guardó o, si se guardó después (un mes cargado tarde), el fin de su mes. Los depósitos posteriores no
 // están en esos valores y no deben restarse a la ganancia.
-function capitalNetoAl(v) {
+function corteValuacion(v) {
   const [y,m] = v.mes.split('-').map(Number), [fy,fm,fd] = String(v.fecha || '').split('-').map(Number);
   const finMes = new Date(y, m, 1).getTime(), finDia = new Date(fy, fm - 1, fd + 1).getTime();
-  const fin = Number.isFinite(finDia) ? Math.min(finMes, finDia) : finMes;
+  return Number.isFinite(finDia) ? Math.min(finMes, finDia) : finMes;
+}
+function capitalNetoAl(v) {
+  const fin = corteValuacion(v);
   return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t < fin; })).capitalNeto;
 }
 async function cargarValuaciones(forzar = false) {
@@ -743,9 +746,10 @@ const DIA_DEPOSITO = 27;
 function avisoValores(hoy = new Date()) {
   if (!valuaciones.length || hoy.getDate() < DIA_DEPOSITO) return '';
   const mes = hoy.getFullYear() + '-' + String(hoy.getMonth()+1).padStart(2,'0');
-  const ultimaFecha = valuaciones.reduce((max, v) => v.fecha > max ? v.fecha : max, '');
-  if (ultimaFecha >= mes + '-' + DIA_DEPOSITO) return '';
-  const [y,m,d] = ultimaFecha.split('-');
+  // Solo cuentan los valores del mes en curso: corregir un mes antiguo no reemplaza la actualización.
+  const delMes = valuaciones.find(v => v.mes === mes);
+  if (delMes && delMes.fecha >= mes + '-' + DIA_DEPOSITO) return '';
+  const [y,m,d] = (delMes || valuaciones[valuaciones.length-1]).fecha.split('-');
   return '<div class="val-aviso" role="status">Ya debería haber llegado tu depósito del día ' + DIA_DEPOSITO +
     '. Antes de comprar, actualiza los valores de <b>' + nombreMes(mes) + '</b> con el "Valor Inversión" de Racional' +
     ' (los últimos guardados son del ' + d + '/' + m + '/' + y + ').</div>';
@@ -1413,8 +1417,8 @@ function resumenMercado() {
 // depósitos y retiros hasta entonces. Sin él, usa el valor estimado al último movimiento.
 function calcXIRR() {
   const m = resumenMercado(), flujos = [];
-  const [cy, cm, cd] = m ? m.fecha.split('-').map(Number) : [];
-  const corte = m ? new Date(cy, cm - 1, cd, 23, 59, 59) : null;
+  // Mismo corte que la ganancia real: fin del día en que se guardaron los valores, sin pasar del fin de su mes.
+  const corte = m ? new Date(corteValuacion(valuaciones[valuaciones.length-1]) - 1000) : null;
   records.forEach(r => {
     const t = parseFechaHora(r);
     if (corte && t > corte) return;

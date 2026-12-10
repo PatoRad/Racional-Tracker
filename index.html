@@ -1169,7 +1169,8 @@ function saveEdit() {
   const editado = {
     ...records[editIdx],
     desc:  document.getElementById('m-desc').value.trim()||records[editIdx].desc,
-    monto: parseFloat(document.getElementById('m-monto').value)||0,
+    // Igual que al agregar: valor absoluto salvo en rendimiento, que puede ser negativo.
+    monto: tipo === 'rendimiento' ? (parseFloat(document.getElementById('m-monto').value)||0) : Math.abs(parseFloat(document.getElementById('m-monto').value)||0),
     tipo:  tipo,
     clp:   usaClpTc ? (parseFloat(document.getElementById('m-clp').value)||0) : 0,
     tc:    usaClpTc ? (parseFloat(document.getElementById('m-tc').value)||0) : 0,

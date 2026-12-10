@@ -152,3 +152,17 @@ test('Rendimiento ya no registra ajustes desde el valor actual: remite a los val
   assert.doesNotMatch(html, /registrarRendimientoAuto|valor-actual-inp/);
   assert.match(html, /id="valor-actual-nota"[\s\S]*Portafolio → Valores de mercado/);
 });
+
+test('editar trata el signo del monto igual que agregar', async () => {
+  const app = await loadApp([fixture({tipo:'compra', etf:'VOO', monto:100, acciones:1, desc:'Compra VOO'}), fixture({tipo:'rendimiento', monto:10, desc:'Ajuste'})]);
+  app.run('openEdit(0)');
+  app.element('m-monto').value = '-50'; app.element('m-fecha').value = '2026-01-01';
+  app.run('saveEdit()');
+  assert.equal(app.run('records[0].monto'), 50);
+  // El rendimiento sí puede ser negativo.
+  app.run('openEdit(1)');
+  app.element('m-monto').value = '-7'; app.element('m-fecha').value = '2026-01-01';
+  app.run('saveEdit()');
+  assert.equal(app.run('records[1].monto'), -7);
+  assert.equal(app.alerts.length, 0);
+});

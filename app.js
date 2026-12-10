@@ -1153,14 +1153,18 @@ async function exportarExcel() {
   XLSX.writeFile(wb,'libro_'+hoy().replace(/\//g,'-')+'.xlsx');
 }
 
-document.addEventListener('keydown',e=>{
+function teclaGlobal(e) {
   if(e.key==='Enter'){
+    // Enter sobre un botón o enlace lo activa ese mismo control: con el foco en "Cancelar" no debe guardar.
+    const foco = document.activeElement, tag = foco && foco.tagName;
+    if (tag === 'BUTTON' || tag === 'A') return;
     if(document.getElementById('overlay').classList.contains('on')){saveEdit();return;}
     if(document.activeElement.id==='f-desc'){document.getElementById('f-monto').focus();return;}
     if(document.activeElement.id==='f-monto'){agregar();return;}
   }
   if(e.key==='Escape') closeModal();
-});
+}
+document.addEventListener('keydown', teclaGlobal);
 
 const fechaLocal = new Date();
 document.getElementById('f-fecha').value = [fechaLocal.getFullYear(),String(fechaLocal.getMonth()+1).padStart(2,'0'),String(fechaLocal.getDate()).padStart(2,'0')].join('-');

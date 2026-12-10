@@ -492,3 +492,16 @@ test('guardar relee los movimientos una sola vez y queda sincronizado con la nub
   assert.equal(app.db.queries,2);
   assert.equal(app.run('records[0].monto'),175);
 });
+test('Enter con el foco en Cancelar no guarda la edición; en un campo sí',async()=>{
+  const app=await loadApp([fixture({desc:'Depósito original'})]);
+  app.run('openEdit(0)');app.element('m-desc').value='Cambio no deseado';
+  app.element('overlay').classList.contains=c=>c==='on';
+  app.context.document.activeElement={id:'',tagName:'BUTTON'};
+  app.run('teclaGlobal({key:"Enter"})');
+  assert.equal(app.run('records[0].desc'),'Depósito original');
+  assert.equal(app.run('editIdx'),0,'el modal sigue abierto para que el botón haga lo suyo');
+  app.context.document.activeElement={id:'m-desc',tagName:'INPUT'};
+  app.run('teclaGlobal({key:"Enter"})');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[0].desc'),'Cambio no deseado');
+});

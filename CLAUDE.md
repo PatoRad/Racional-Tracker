@@ -15,7 +15,8 @@ personales, montos reales, respaldos, tokens ni credenciales.
   subcolección `movements/{id}`. Escrituras en transacciones con `revision` y detección de
   conflictos; carga paginada de 500 en 500. Respaldo local en localStorage por proyecto y UID
 - Valores de mercado mensuales: `valuaciones/{AAAA-MM}` = `{fecha, valores}` (USD por ETF, copiados
-  de Racional), aparte de los movimientos y sin `revision`. La tarjeta de Portafolio muestra valor
+  de Racional), aparte de los movimientos y sin `revision`. Los lee y guarda `AccountStore`
+  (misma protección por sesión) y llegan a la pantalla por `onState`, igual que los movimientos. La tarjeta de Portafolio muestra valor
   de mercado, ganancia real y el ETF con mayor brecha (`recomendarCompra`;
   con menos de 1 punto de diferencia gana el de menor peso, igual que la skill `rebalanceo-mensual`)
 - `app-config.js`: config pública de App Check (nunca poner secretos aquí)

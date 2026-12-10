@@ -548,7 +548,7 @@ function limpiarVistaPrivada() {
   for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','v-mes',...RacionalCatalogo.SIMBOLOS.map(e => 'v-'+e),'proy-clp','proy-tc']) {
     document.getElementById(id).value = '';
   }
-  valuaciones = []; valuacionesUid = null;
+  valuaciones = []; valuacionesError = false;
   document.getElementById('form-wrap').style.display = 'none';
   refresh();
 }
@@ -581,7 +581,10 @@ async function iniciarServicios() {
         document.getElementById('sync-push').hidden = !state.unsynced;
         document.getElementById('sync-msg').textContent = state.unsynced ? 'Tus cambios locales no están en la nube.' : 'No se pudo sincronizar con la nube.';
         document.getElementById('sync-reload').textContent = state.unsynced ? 'Descartar y recargar desde la nube' : 'Reintentar';
-        if (state.uid) { cargarMeta(); if (state.ready) cargarValuaciones(); }
+        // Los valores mensuales llegan por el mismo aviso; el formulario se rellena solo cuando cambian.
+        const cambiaronValuaciones = state.valuaciones !== valuaciones;
+        valuaciones = state.valuaciones; valuacionesError = state.valuacionesError;
+        if (state.uid) { cargarMeta(); if (cambiaronValuaciones) llenarValores(); }
         refresh();
         setSt(state.message, state.error ? 'var(--red)' : 'var(--muted)');
       }
@@ -694,7 +697,8 @@ function recuperarRespaldo(anterior = false) {
 }
 // ── VALORES DE MERCADO MENSUALES (copiados de Racional) ─────────────────────
 // Se guardan en valuaciones/{AAAA-MM}, aparte de los movimientos: no cambian el valor estimado.
-let valuaciones = [], valuacionesUid = null, cargandoValuaciones = false;
+// La lista la mantiene el guardado (AccountStore) y llega por onState; aquí solo se muestra.
+let valuaciones = [], valuacionesError = false;
 const mesActual = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0'); };
 function nombreMes(mes) {
   const [y,m] = mes.split('-').map(Number);
@@ -717,16 +721,9 @@ function capitalNetoAl(mes) {
   const [y,m] = mes.split('-').map(Number), fin = new Date(y, m, 1).getTime();
   return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t < fin; })).capitalNeto;
 }
-async function cargarValuaciones(forzar = false) {
-  if (!store || !store.uid || cargandoValuaciones || (!forzar && valuacionesUid === store.uid)) return;
-  const uid = store.uid; cargandoValuaciones = true; valuacionesUid = uid;
-  try {
-    const lista = await store.loadValuations();
-    if (lista && store.uid === uid) { valuaciones = lista; llenarValores(); updateKPIs(); renderPortafolio(); renderRendimiento(); renderValores(); }
-  } catch(error) {
-    // El error se muestra en la tarjeta para no tapar el estado de sincronización de los movimientos.
-    if (store.uid === uid) { valuacionesUid = null; document.getElementById('valores-resumen').innerHTML = '<p class="val-nota" style="color:var(--red)">No se pudieron cargar los valores mensuales. Recarga la página para reintentar.</p>'; }
-  } finally { cargandoValuaciones = false; }
+// Relee los valores mensuales; el resultado llega por onState y se redibuja todo.
+async function cargarValuaciones() {
+  if (store && store.uid) await store.loadValuations();
 }
 // El depósito automático llega cerca del día 27 y la compra se hace ese día o el siguiente.
 // Desde ese día, si no hay valores guardados después del depósito, se pide actualizarlos antes de comprar.
@@ -760,8 +757,7 @@ async function guardarValores() {
   if (valuaciones.some(v => v.mes === mes) && !confirm('Ya hay valores guardados para ' + nombreMes(mes) + '. ¿Reemplazarlos?')) return;
   const btn = document.getElementById('v-guardar'); btn.disabled = true;
   try {
-    await store.saveValuation(mes, valores);
-    await cargarValuaciones(true);
+    if (!await store.saveValuation(mes, valores)) return;
     setSt('✔ Valores de ' + nombreMes(mes) + ' guardados', 'var(--green)', 2500);
     ofrecerRespaldo();
   } catch(error) {
@@ -771,7 +767,7 @@ async function guardarValores() {
 async function eliminarValores(mes) {
   if (!puedeEditar() || !valuaciones.some(v => v.mes === mes)) return;
   if (!confirm('¿Eliminar los valores de ' + nombreMes(mes) + '? Tus movimientos no cambian.')) return;
-  try { await store.deleteValuation(mes); await cargarValuaciones(true); }
+  try { await store.deleteValuation(mes); }
   catch(error) { setSt('No se pudieron eliminar los valores. Inténtalo de nuevo.', 'var(--red)'); }
 }
 function editarValores(mes) {
@@ -780,6 +776,8 @@ function editarValores(mes) {
 function renderValores() {
   const resumen = document.getElementById('valores-resumen'), hist = document.getElementById('valores-historial');
   const ultimo = valuaciones[valuaciones.length-1];
+  const error = valuacionesError ? '<p class="val-nota" style="color:var(--red)">No se pudieron cargar los valores mensuales. Recarga la página para reintentar.</p>' : '';
+  if (error && !ultimo) { resumen.innerHTML = error; hist.innerHTML = ''; return; }
   if (!ultimo) {
     resumen.innerHTML = '<p class="val-nota">Ingresa una vez al mes los valores por ETF que muestra Racional para ver tu valor de mercado, tu ganancia real y a qué ETF va el próximo aporte.</p>';
     hist.innerHTML = ''; return;
@@ -788,7 +786,7 @@ function renderValores() {
   const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
   const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
   const rec = recomendarCompra(ultimo.valores);
-  resumen.innerHTML = avisoValores() + '<div class="val-kpis">' +
+  resumen.innerHTML = error + avisoValores() + '<div class="val-kpis">' +
     '<div class="val-kpi"><span>Valor de mercado · ' + nombreMes(ultimo.mes) + '</span><b>' + fmtU(total) + '</b></div>' +
     '<div class="val-kpi"><span>Capital neto aportado</span><b>' + fmtSignedU(capital) + '</b></div>' +
     '<div class="val-kpi"><span>Ganancia real</span><b style="color:' + color + '">' + (gan >= 0 ? '+' : '-') + fmtU(gan) + ganPct + '</b></div>' +

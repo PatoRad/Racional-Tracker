@@ -26,12 +26,19 @@
       this.uid = null; this.records = []; this.base = []; this.ready = false;
       this.loaded = false; this.dirty = false; this.revision = 0; this.backupFailed = false;
       this.unsynced = false;
+      // Valores de mercado mensuales: mismo dueño (uid/epoch) y mismo aviso (onState) que los movimientos.
+      this.valuations = []; this.valuationsError = false; this.valuationsLoaded = false; this.valuationsSeq = 0;
+      this.lastMessage = ''; this.lastError = false;
     }
     get key() { return 'libro:v2:' + this.projectId + ':' + this.uid + ':backup'; }
     emit(message, error = false) {
       if (this.uid && this.backupFailed && !message.includes('respaldo')) message += ' · Respaldo local no disponible; exporta JSON.';
+      this.lastMessage = message; this.lastError = error;
       this.onState({records:this.records, uid:this.uid, ready:this.ready, dirty:this.dirty, message, error,
-        unsynced:!!this.uid && this.unsynced, attention:!!this.uid && (error || this.unsynced)}); }
+        unsynced:!!this.uid && this.unsynced, attention:!!this.uid && (error || this.unsynced),
+        valuaciones:this.valuations, valuacionesError:this.valuationsError}); }
+    // Repite el último estado (para cambios que no traen mensaje propio, como los valores mensuales).
+    notify() { this.emit(this.lastMessage, this.lastError); }
     validUser(user) {
       return user && user.trackerAccess === true && user.emailVerified === true && typeof user.uid === 'string' &&
         /^[A-Za-z0-9_-]{1,128}$/.test(user.uid) &&
@@ -46,6 +53,7 @@
       this.records = []; this.base = []; this.ready = false;
       this.loaded = false; this.dirty = false; this.revision = 0; this.backupFailed = false;
       this.unsynced = false; this.queue = Promise.resolve(); this.ownRevision = 0;
+      this.valuations = []; this.valuationsError = false; this.valuationsLoaded = false; this.valuationsSeq++;
       this.emit('Inicia sesión con Google para ver tu portafolio');
       if (!this.validUser(user)) return;
       this.uid = user.uid;
@@ -143,6 +151,8 @@
         this.revision = revision; this.ready = true; this.loaded = true; this.unsynced = false;
         phase = 'pantalla';
         this.emit('✔ Sincronizado');
+        // Primera carga correcta de la sesión (o reintento tras un error): trae también los valores mensuales.
+        if (!this.valuationsLoaded) void this.loadValuations();
       } catch(error) {
         if (epoch !== this.epoch || seq !== this.seq) return;
         this.ready = false;
@@ -276,29 +286,54 @@
       this.queue = this.queue.then(job, job);
       return this.queue;
     }
-    valuations() {
+    valuationsRef() {
       if (!this.uid || !this.meta) throw Error('sin-sesion');
       return this.meta.collection('valuaciones');
     }
+    // Lee los valores mensuales y avisa por onState. Solo la lectura más reciente de la sesión vigente
+    // se aplica: una anterior que termina después (o de otra cuenta) se descarta.
     async loadValuations() {
-      const uid = this.uid, snapshot = await this.valuations().get();
-      if (uid !== this.uid) return null;
-      const list = [];
-      for (const doc of snapshot.docs) {
-        const data = doc.data() || {}, date = data.fecha && typeof data.fecha.toDate === 'function' ? data.fecha.toDate() : null;
-        if (!date || !Number.isFinite(date.getTime()) || !validValuation(doc.id, data.valores)) continue;
-        list.push({mes:doc.id, fecha:date.toISOString().slice(0,10), valores:{...data.valores}});
+      if (!this.uid || !this.meta) return null;
+      const epoch = this.epoch, seq = ++this.valuationsSeq;
+      this.valuationsLoaded = true;
+      let list = null;
+      try {
+        const snapshot = await this.valuationsRef().get();
+        if (epoch !== this.epoch || seq !== this.valuationsSeq) return null;
+        list = [];
+        for (const doc of snapshot.docs) {
+          const data = doc.data() || {}, date = data.fecha && typeof data.fecha.toDate === 'function' ? data.fecha.toDate() : null;
+          if (!date || !Number.isFinite(date.getTime()) || !validValuation(doc.id, data.valores)) continue;
+          list.push({mes:doc.id, fecha:date.toISOString().slice(0,10), valores:{...data.valores}});
+        }
+        list.sort((a,b) => a.mes.localeCompare(b.mes));
+      } catch(error) {
+        if (epoch !== this.epoch || seq !== this.valuationsSeq) return null;
       }
-      return list.sort((a,b) => a.mes.localeCompare(b.mes));
+      // Ante un error se conservan los valores anteriores y se reintenta en la próxima carga de movimientos.
+      if (list) { this.valuations = list; this.valuationsError = false; }
+      else { this.valuationsError = true; this.valuationsLoaded = false; }
+      this.notify();
+      return list;
     }
+    // Guardar o borrar un mes no toca los movimientos ni la revisión. Tras escribir, relee y avisa.
+    // Devuelve false si la sesión cambió entremedio; lanza el error si la escritura falla.
     async saveValuation(mes, valores, fecha = new Date()) {
       if (!validValuation(mes, valores)) throw Error('invalid-valuation');
+      const epoch = this.epoch;
       const day = new Date(Date.UTC(fecha.getFullYear(), fecha.getMonth(), fecha.getDate()));
-      await this.valuations().doc(mes).set({fecha:this.timestamp(day), valores:{...valores}});
+      await this.valuationsRef().doc(mes).set({fecha:this.timestamp(day), valores:{...valores}});
+      if (epoch !== this.epoch) return false;
+      await this.loadValuations();
+      return true;
     }
     async deleteValuation(mes) {
       if (typeof mes !== 'string' || !MONTH.test(mes)) throw Error('invalid-valuation');
-      await this.valuations().doc(mes).delete();
+      const epoch = this.epoch;
+      await this.valuationsRef().doc(mes).delete();
+      if (epoch !== this.epoch) return false;
+      await this.loadValuations();
+      return true;
     }
   }
   return {AccountStore, MAX_RECORDS, MAX_WRITES, VALUATION_ETFS, validValuation};

@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {loadApp,fixture,FakeTimestamp} = require('./helpers.cjs');
+const {loadApp,fixture,user,settle,FakeTimestamp} = require('./helpers.cjs');
 const {validValuation} = require('../account-store.js');
 const VAL = 'users/user-a/portfolios/main/valuaciones/';
 const valores = {VOO:420,VXUS:180,VWO:205,XLE:125,GLDM:95,VNQ:80};
@@ -248,4 +248,56 @@ test('la tabla de costos muestra valor y ganancia por ETF con el último mes gua
   assert.match(fila('Total'), /\$600\.00.*\$655\.00.*\+\$55\.00/);
   assert.match(html, /Valor según Racional en diciembre de 2026/);
   assert.match(html, /Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos/);
+});
+
+// Retiene la próxima lectura de valuaciones con los datos de ese momento hasta llamar a soltar().
+function retenerLectura(app) {
+  const original = app.db.collection.bind(app.db);
+  let soltar = null;
+  app.db.collection = p => {
+    const c = original(p);
+    if (!p.endsWith('/valuaciones') || soltar) return c;
+    const vieja = c.get();
+    let liberar; const retenida = new Promise(r => { liberar = () => r(vieja); });
+    soltar = liberar;
+    return {...c, get: () => retenida};
+  };
+  return () => soltar();
+}
+
+test('una lectura vieja que termina después de guardar no borra el mes recién guardado', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  const soltar = retenerLectura(app);
+  const pendiente = app.run('cargarValuaciones(true)');   // lee antes de guardar (sin el mes)
+  llenar(app, '2026-12', valores);
+  await app.run('guardarValores()');
+  soltar(); await pendiente; await settle();
+  assert.deepEqual(plain(app.run('valuaciones.map(v => v.mes)')), ['2026-12']);
+  assert.equal(app.element('kv-label').textContent, 'Valor de mercado');
+});
+
+test('valores de otra cuenta que llegan tarde no aparecen tras cambiar de usuario', async () => {
+  const app = await loadApp([fixture()]);
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,4))), valores});
+  const soltar = retenerLectura(app);
+  const pendiente = app.run('cargarValuaciones(true)');
+  await app.changeUser(user('user-b'));
+  soltar(); await pendiente; await settle();
+  assert.equal(app.run('valuaciones.length'), 0);
+  assert.doesNotMatch(app.element('valores-historial').innerHTML, /diciembre/);
+});
+
+test('si falla la carga de valores avisa en la tarjeta y reintenta con la siguiente sincronización', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,4))), valores});
+  const original = app.db.collection.bind(app.db);
+  app.db.collection = p => p.endsWith('/valuaciones') ? {...original(p), get: async () => { throw Error('offline'); }} : original(p);
+  await app.run('cargarValuaciones(true)');
+  assert.match(app.element('valores-resumen').innerHTML, /No se pudieron cargar los valores mensuales/);
+  // La siguiente carga correcta de movimientos vuelve a pedir los valores y la tarjeta se recupera sola.
+  app.db.collection = original;
+  await app.snapshot([fixture({monto:1000}), fixture({monto:5})]);
+  assert.deepEqual(plain(app.run('valuaciones.map(v => v.mes)')), ['2026-12']);
+  assert.doesNotMatch(app.element('valores-resumen').innerHTML, /No se pudieron cargar/);
+  assert.match(app.element('valores-resumen').innerHTML, /\$1,105\.00/);
 });

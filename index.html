@@ -840,7 +840,8 @@ function exportarJSON() {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = 'libro-portafolio-' + hoyISO() + '.json'; a.click();
-  URL.revokeObjectURL(url);
+  // Liberar el archivo de inmediato puede cancelar la descarga en algunos navegadores (Safari).
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
   const clave = claveRespaldo();
   try { if (clave && records.length) localStorage.setItem(clave, hoyISO()); } catch(error) { /* Sin almacenamiento local no se recuerda la fecha. */ }
   renderRespaldoInfo();

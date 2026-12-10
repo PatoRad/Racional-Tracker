@@ -11,6 +11,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth-compat.js" integrity="sha384-4nmyawBuPA7UcE167bEqFiWjWvbYi/4+pPVJIglWre5cWJrdcMmq1BQJejMsZjFb" crossorigin="anonymous"></script>
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check-compat.js" integrity="sha384-B/AP4FGRp30uqxiGDJ1XO7TvHcPxaZEPR798W+ASc3xztnppTUQe2E0ThTTM2+FH" crossorigin="anonymous"></script>
 <script src="app-config.js"></script>
+<script src="catalogo.js"></script>
 <script src="account-store.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
 <style>
@@ -302,12 +303,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="card-title">Valores de mercado según Racional (USD)</div>
       <div class="val-form">
         <div class="field"><label for="v-mes">Mes</label><input type="month" id="v-mes" style="width:145px" onchange="llenarValores()"/></div>
-        <div class="field"><label for="v-VOO">VOO</label><input type="number" id="v-VOO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-VXUS">VXUS</label><input type="number" id="v-VXUS" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-VWO">VWO</label><input type="number" id="v-VWO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-XLE">XLE</label><input type="number" id="v-XLE" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-GLDM">GLDM</label><input type="number" id="v-GLDM" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-VNQ">VNQ</label><input type="number" id="v-VNQ" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div id="v-etfs" style="display:contents"></div>
         <button class="btn-add" id="v-guardar" onclick="guardarValores()">Guardar mes</button>
       </div>
       <div id="valores-resumen"></div>
@@ -372,12 +368,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="field" id="f-etf-wrap" style="display:none">
         <label>Activo</label>
         <select id="f-etf" style="width:100px" onchange="autoNota()">
-          <option value="VOO">VOO</option>
-          <option value="VXUS">VXUS</option>
-          <option value="VWO">VWO</option>
-          <option value="XLE">XLE</option>
-          <option value="GLDM">GLDM</option>
-          <option value="VNQ">VNQ</option>
           <option value="OTRO">Otro</option>
         </select>
       </div>
@@ -491,12 +481,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div class="field" id="m-etf-wrap" style="display:none">
       <label>Activo</label>
       <select id="m-etf" onchange="document.getElementById('m-etf-otro-wrap').style.display = this.value==='OTRO' ? '' : 'none'">
-        <option value="VOO">VOO</option>
-        <option value="VXUS">VXUS</option>
-        <option value="VWO">VWO</option>
-        <option value="XLE">XLE</option>
-        <option value="GLDM">GLDM</option>
-        <option value="VNQ">VNQ</option>
         <option value="OTRO">Otro</option>
       </select>
     </div>
@@ -517,11 +501,22 @@ tr:hover td{background:rgba(255,255,255,.02)}
 let records = [], tabFiltro = 'todos', sortOrden = 'recientes', editIdx = -1;
 let allocChart = null, lineChart = null;
 
-const ETF_TARGET_INPUT = {VOO:35,VXUS:18,VWO:19,XLE:11,GLDM:8,VNQ:8};
+// Los ETF, sus objetivos, los tipos y la validación de movimientos viven en catalogo.js.
+const ETF_TARGET_INPUT = RacionalCatalogo.OBJETIVOS;
 const ETF_TARGET_SUM = Object.values(ETF_TARGET_INPUT).reduce((a,b)=>a+b,0);
 const ETF_TARGET = Object.fromEntries(Object.entries(ETF_TARGET_INPUT).map(([e,w])=>[e,w*100/ETF_TARGET_SUM]));
-const ETF_NAMES  = {VOO:'S&P 500',VXUS:'Int\'l ex-US',VWO:'Em. Markets',XLE:'Energía',GLDM:'Oro',VNQ:'Real Estate'};
-const ETF_COLORS = {VOO:'#c9a34e',VXUS:'#7aa2f7',VWO:'#d97706',XLE:'#dc2626',GLDM:'#eab308',VNQ:'#8b5cf6'};
+const ETF_NAMES  = RacionalCatalogo.NOMBRES;
+const ETF_COLORS = RacionalCatalogo.COLORES;
+const esEtfDelPortafolio = etf => RacionalCatalogo.SIMBOLOS.includes(etf);
+// Menús de activo y casillas de valores mensuales, generados desde el catálogo.
+function pintarCatalogo() {
+  const opciones = RacionalCatalogo.SIMBOLOS.map(e => '<option value="' + esc(e) + '">' + esc(e) + '</option>').join('') +
+    '<option value="OTRO">Otro</option>';
+  for (const id of ['f-etf','m-etf']) document.getElementById(id).innerHTML = opciones;
+  document.getElementById('v-etfs').innerHTML = RacionalCatalogo.SIMBOLOS.map(e =>
+    '<div class="field"><label for="v-' + esc(e) + '">' + esc(e) + '</label><input type="number" id="v-' + esc(e) +
+    '" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>').join('');
+}
 
 function setSt(msg, color, ms) {
   const el = document.getElementById('store-status');
@@ -550,7 +545,7 @@ function puedeEditar() {
 }
 function limpiarVistaPrivada() {
   records = []; closeModal();
-  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ','proy-clp','proy-tc']) {
+  for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','v-mes',...RacionalCatalogo.SIMBOLOS.map(e => 'v-'+e),'proy-clp','proy-tc']) {
     document.getElementById(id).value = '';
   }
   valuaciones = []; valuacionesUid = null;
@@ -845,35 +840,8 @@ function ofrecerRespaldo(hoy = new Date()) {
   if (confirm((f ? 'Tu último respaldo es del ' + f.split('-').reverse().join('/') + '.' : 'Aún no descargas un respaldo en este navegador.') +
     ' ¿Descargar ahora un respaldo JSON de tus movimientos y valores?')) exportarJSON();
 }
-const TIPOS_VALIDOS = new Set(['aporte','compra','venta','rendimiento','dividendo','retiro','comision','rebalanceo']);
-function validarMovimiento(r) {
-  if (!r || typeof r !== 'object' || Array.isArray(r)) return false;
-  if (Object.keys(r).some(key => !['id','orden','tipo','monto','desc','fecha','hora','clp','tc','etf','acciones'].includes(key))) return false;
-  if (r.id !== undefined && (typeof r.id !== 'string' || !/^[A-Za-z0-9_-]{8,64}$/.test(r.id))) return false;
-  if (r.orden !== undefined && (!Number.isSafeInteger(r.orden) || r.orden < 0 || r.orden > 1e15)) return false;
-  if (!TIPOS_VALIDOS.has(r.tipo) || typeof r.monto !== 'number' || !Number.isFinite(r.monto) || Math.abs(r.monto) > 1e12) return false;
-  if (r.tipo !== 'rendimiento' && r.monto <= 0) return false;
-  if (typeof r.desc !== 'string' || !r.desc.trim() || r.desc.length > 500) return false;
-  if (typeof r.fecha !== 'string') return false;
-  const parts = r.fecha.split('/');
-  if (parts.length !== 3 || parts[0].length !== 2 || parts[1].length !== 2 || parts[2].length !== 4 || parts.some(x => [...x].some(ch => ch < '0' || ch > '9'))) return false;
-  const [dd,mm,yyyy] = parts.map(Number);
-  if (yyyy < 1900 || yyyy > 2200) return false;
-  const fecha = new Date(yyyy,mm-1,dd);
-  if (fecha.getFullYear() !== yyyy || fecha.getMonth() !== mm-1 || fecha.getDate() !== dd) return false;
-  if (r.hora !== undefined) {
-    if (typeof r.hora !== 'string') return false;
-    if (r.hora) {
-      const horas = r.hora.split(':');
-      if (horas.length !== 2 || horas.some(x => x.length !== 2 || [...x].some(ch => ch < '0' || ch > '9')) || Number(horas[0]) > 23 || Number(horas[1]) > 59) return false;
-    }
-  }
-  if (r.etf !== undefined && (typeof r.etf !== 'string' || r.etf.length > 30)) return false;
-  for (const key of ['clp','tc','acciones']) {
-    if (r[key] !== undefined && (typeof r[key] !== 'number' || !Number.isFinite(r[key]) || r[key] < 0 || r[key] > 1e12)) return false;
-  }
-  return true;
-}
+const TIPOS_VALIDOS = new Set(RacionalCatalogo.TIPOS);
+const validarMovimiento = RacionalCatalogo.validarMovimiento;
 function normalizarFechaLegada(value) {
   if (typeof value !== 'string') return null;
   const text = value.trim();
@@ -1167,8 +1135,8 @@ function openEdit(i) {
   document.getElementById('m-fecha').value = toInput(r.fecha);
   document.getElementById('m-hora').value  = r.hora||'';
   document.getElementById('m-acciones').value = r.acciones||'';
-  const etfConocido = ['VOO','VXUS','VWO','XLE','GLDM','VNQ'].includes(r.etf);
-  document.getElementById('m-etf').value = r.etf ? (etfConocido ? r.etf : 'OTRO') : 'VOO';
+  const etfConocido = esEtfDelPortafolio(r.etf);
+  document.getElementById('m-etf').value = r.etf ? (etfConocido ? r.etf : 'OTRO') : RacionalCatalogo.SIMBOLOS[0];
   document.getElementById('m-etf-otro').value = (r.etf && !etfConocido) ? r.etf : '';
   toggleModalFields();
   if (r.etf && !etfConocido) document.getElementById('m-etf-otro-wrap').style.display = '';
@@ -1633,6 +1601,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape') closeModal();
 });
 
+pintarCatalogo();
 const fechaLocal = new Date();
 document.getElementById('f-fecha').value = [fechaLocal.getFullYear(),String(fechaLocal.getMonth()+1).padStart(2,'0'),String(fechaLocal.getDate()).padStart(2,'0')].join('-');
 toggleClpFields();

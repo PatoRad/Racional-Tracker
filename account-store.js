@@ -1,13 +1,13 @@
 (function(root, factory) {
-  const api = factory();
-  if (typeof module === 'object' && module.exports) module.exports = api;
-  else root.RacionalStorage = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function() {
+  // Depende de catalogo.js, que se carga antes en index.html.
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./catalogo.js'));
+  else root.RacionalStorage = factory(root.RacionalCatalogo);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function(catalogo) {
   'use strict';
   const MAX_RECORDS = 10000, MAX_WRITES = 400, PAGE_SIZE = 500;
-  const FIELDS = ['tipo','monto','desc','fecha','hora','clp','tc','etf','acciones','orden'];
+  const FIELDS = catalogo.CAMPOS;
   const ID = /^[A-Za-z0-9_-]{8,64}$/;
-  const VALUATION_ETFS = ['VOO','VXUS','VWO','XLE','GLDM','VNQ'];
+  const VALUATION_ETFS = catalogo.SIMBOLOS;
   const MONTH = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
   // Valores de mercado mensuales (USD por ETF) copiados de Racional; validación espejo de firestore.rules.
   function validValuation(mes, valores) {

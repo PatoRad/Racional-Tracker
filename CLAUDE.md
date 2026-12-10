@@ -9,6 +9,8 @@ personales, montos reales, respaldos, tokens ni credenciales.
 ## Arquitectura
 - `index.html`: interfaz, CSS y cálculos (KPIs, tabla, gráficos, XIRR, costo promedio).
   `totales()` es la única fuente de los totales; KPIs, gráficos y XIRR la usan
+- `catalogo.js`: única fuente de los ETF (objetivo, nombre, color), los tipos de movimiento y
+  `validarMovimiento`. `firestore.rules` repite ETF, tipos y campos: `tests/catalogo.test.cjs` vigila que coincidan
 - `account-store.js`: persistencia en Firestore bajo `users/{uid}/portfolios/main` +
   subcolección `movements/{id}`. Escrituras en transacciones con `revision` y detección de
   conflictos; carga paginada de 500 en 500. Respaldo local en localStorage por proyecto y UID
@@ -35,7 +37,7 @@ Tipos: aporte, compra, venta, rendimiento, dividendo, retiro, comision, rebalanc
 - `monto` positivo salvo en `rendimiento`; `clp`/`tc` solo en aporte y retiro
 - Valor estimado = aportes - retiros + rendimiento + dividendos - comisiones
   (no es valor de mercado)
-- `ETF_TARGET_INPUT` suma 99% y se normaliza proporcionalmente a 100%. No cambiar los
+- Los objetivos (`catalogo.js`, expuestos como `ETF_TARGET_INPUT`) suman 99% y se normaliza proporcionalmente a 100%. No cambiar los
   objetivos sin que el dueño lo pida. Estrategia buy-and-hold: nunca sugerir vender
 
 ## Comandos

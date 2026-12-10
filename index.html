@@ -1007,11 +1007,11 @@ function renderTabla() {
     b.style.display = (t === 'todos' || t === tabFiltro || records.some(r => r.tipo === t)) ? '' : 'none';
   });
   const tb = document.getElementById('tbody');
-  let list = tabFiltro==='todos' ? records.slice() : records.filter(r=>r.tipo===tabFiltro);
+  // Cada fila lleva su posición en records desde el inicio (buscarla por fila era cuadrático).
+  const list = records.map((r, idx) => ({r, idx, t: parseFechaHora(r)})).filter(x => tabFiltro==='todos' || x.r.tipo===tabFiltro);
   if (!list.length) { tb.innerHTML='<tr><td colspan="5" class="empty">Sin movimientos aún</td></tr>'; return; }
-  list.sort((a,b)=> sortOrden==='recientes' ? parseFechaHora(b)-parseFechaHora(a) : parseFechaHora(a)-parseFechaHora(b));
-  tb.innerHTML = list.map(r => {
-    const idx = records.indexOf(r);
+  list.sort((a,b)=> sortOrden==='recientes' ? b.t-a.t : a.t-b.t);
+  tb.innerHTML = list.map(({r, idx}) => {
     const col = TYPE_COLORS[r.tipo] || 'var(--muted)';
     const pill = `<span class="tipo-pill" style="color:${col};border-color:color-mix(in srgb, ${col} 35%, transparent);background:color-mix(in srgb, ${col} 10%, transparent)">${esc(TYPE_LABELS[r.tipo]||r.tipo)}</span>`;
     const sign = typeof TYPE_SIGN[r.tipo]==='function' ? TYPE_SIGN[r.tipo](r) : (TYPE_SIGN[r.tipo]||'');

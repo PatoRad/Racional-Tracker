@@ -166,3 +166,18 @@ test('editar trata el signo del monto igual que agregar', async () => {
   assert.equal(app.run('records[1].monto'), -7);
   assert.equal(app.alerts.length, 0);
 });
+
+test('la tabla no busca cada fila en toda la lista y sus botones apuntan al movimiento correcto', async () => {
+  const lista = Array.from({length:300}, (_, i) => fixture({monto:i+1, desc:'Mov '+i, fecha:String(1+i%28).padStart(2,'0')+'/'+String(1+i%12).padStart(2,'0')+'/2026'}));
+  const app = await loadApp(lista);
+  const busquedas = app.run(`(() => { let n = 0; const o = Array.prototype.indexOf;
+    Array.prototype.indexOf = function(...a) { if (this === records) n++; return o.apply(this, a); };
+    try { renderTabla(); } finally { Array.prototype.indexOf = o; } return n; })()`);
+  assert.equal(busquedas, 0);
+  const html = app.element('tbody').innerHTML;
+  for (const fila of html.split('<tr>').slice(1, 20)) {
+    const idx = Number(fila.match(/openEdit\((\d+)\)/)[1]);
+    assert.ok(fila.includes('>' + app.run('records[' + idx + '].desc') + '<'), 'fila ' + idx);
+    assert.match(fila, new RegExp('eliminar\\(' + idx + '\\)'));
+  }
+});

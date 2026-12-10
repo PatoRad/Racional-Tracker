@@ -443,7 +443,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div class="stat-row minor" id="stat-row2"></div>
     <div id="xirr-nota" style="display:none;font-size:11.5px;color:var(--faint);margin:-4px 0 16px;padding:0 4px;line-height:1.5"></div>
     <div class="card">
-      <div class="card-title" id="line-title">Aportado acumulado vs. valor estimado en el tiempo</div>
+      <div class="card-title" id="line-title">Capital neto vs. valor estimado en el tiempo</div>
       <div style="position:relative;height:220px">
         <canvas id="line-canvas" role="img" aria-label="Evolución en el tiempo"></canvas>
       </div>
@@ -1581,19 +1581,19 @@ function renderRendimiento() {
         if(r.tipo==='aporte'){ accA+=r.monto; accV+=r.monto; }
         if(r.tipo==='rendimiento'){ accV+=r.monto; }
         if(r.tipo==='dividendo'){ accV+=r.monto; }
-        if(r.tipo==='retiro'){ accV-=r.monto; }
+        if(r.tipo==='retiro'){ accA-=r.monto; accV-=r.monto; }
         if(r.tipo==='comision'){ accV-=r.monto; }
       }
       labels.push(etiqueta(c)); aportado.push(Math.round(accA*100)/100); valorSerie.push(Math.round(Math.max(0,accV)*100)/100);
       mercadoSerie.push(Object.prototype.hasOwnProperty.call(mercadoMes, c) ? mercadoMes[c] : null);
     });
     document.getElementById('line-title').textContent = valuaciones.length
-      ? 'Aportado acumulado, valor estimado y valor de mercado en el tiempo'
-      : 'Aportado acumulado vs. valor estimado en el tiempo';
+      ? 'Capital neto, valor estimado y valor de mercado en el tiempo'
+      : 'Capital neto vs. valor estimado en el tiempo';
     lineChart = new Chart(document.getElementById('line-canvas'),{
       type:'line',
       data:{ labels, datasets:[
-        {label:'Aportado acum.',data:aportado,borderColor:'#565b68',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:0,pointHoverRadius:4},
+        {label:'Capital neto (depósitos − retiros)',data:aportado,borderColor:'#565b68',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:0,pointHoverRadius:4},
         {label:'Valor estimado',data:valorSerie,borderColor:'#c9a34e',backgroundColor:'rgba(201,163,78,.08)',fill:true,tension:.3,pointRadius:0,pointHoverRadius:4,pointBackgroundColor:'#c9a34e'},
         ...(mercadoSerie.some(v => v !== null) ? [{label:'Valor de mercado (Racional)',data:mercadoSerie,borderColor:'#7aa2f7',backgroundColor:'#7aa2f7',spanGaps:true,tension:.2,pointRadius:5,pointHoverRadius:7,borderWidth:2}] : []),
       ]},

@@ -253,6 +253,17 @@ test('el gráfico de Rendimiento va mes a mes y suma el valor de mercado de cada
   assert.match(app.element('line-title').textContent, /valor de mercado en el tiempo/);
 });
 
+test('la línea de capital del gráfico descuenta los retiros', async () => {
+  const app = await loadApp([fixture({monto:1000}), fixture({tipo:'retiro', monto:300, desc:'Retiro sintético', fecha:'10/02/2026'})]);
+  const configs = [];
+  app.context.Chart = class { constructor(el, cfg) { configs.push(cfg); } destroy() {} };
+  app.run('renderRendimiento()');
+  const line = configs.filter(c => c.type === 'line').at(-1);
+  assert.match(line.data.datasets[0].label, /Capital neto/);
+  assert.deepEqual(plain(line.data.datasets[0].data), [1000, 700]);
+  assert.deepEqual(plain(line.data.datasets[1].data), [1000, 700]);
+});
+
 test('la tabla de costos muestra valor y ganancia por ETF con el último mes guardado', async () => {
   const app = await loadApp([
     fixture({monto:1000}),

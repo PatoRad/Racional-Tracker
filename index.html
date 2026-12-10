@@ -663,7 +663,9 @@ function validarLista(lista) {
 function claveMeta() { return store && store.uid ? 'libro:v2:' + firebaseConfig.projectId + ':' + store.uid + ':meta' : null; }
 function guardarMeta() {
   const clave = claveMeta(), valor = document.getElementById('meta-inp').value;
-  if (clave) { try { if (valor) localStorage.setItem(clave, valor); else localStorage.removeItem(clave); } catch(error) { /* Sin almacenamiento local la meta dura hasta recargar. */ } }
+  // Misma regla que al cargarla: una meta inválida no se guarda (antes desaparecía al recargar).
+  const n = Number(valor), valida = valor !== '' && Number.isFinite(n) && n > 0 && n <= 1e12;
+  if (clave) { try { if (valida) localStorage.setItem(clave, valor); else localStorage.removeItem(clave); } catch(error) { /* Sin almacenamiento local la meta dura hasta recargar. */ } }
   renderRendimiento();
 }
 function cargarMeta() {

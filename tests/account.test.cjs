@@ -461,6 +461,9 @@ test('la meta se guarda por cuenta y vuelve al iniciar sesión otra vez',async()
   app.element('meta-inp').value='';app.run('guardarMeta()');
   await app.changeUser(user('user-b'));await app.changeUser(user('user-a'));
   assert.equal(app.element('meta-inp').value,'');
+  // Una meta inválida no se guarda.
+  app.element('meta-inp').value='-10';app.run('guardarMeta()');
+  assert.equal([...app.storage.keys()].some(k=>k.endsWith(':meta')),false);
 });
 test('guardar relee los movimientos una sola vez y queda sincronizado con la nube',async()=>{
   const app=await loadApp([fixture()]);

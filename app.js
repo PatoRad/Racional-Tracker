@@ -649,6 +649,7 @@ function agregar() {
   document.getElementById('f-acciones').value='';
   document.getElementById('f-etf-otro').value='';
   document.getElementById('f-etf-otro-wrap').style.display = document.getElementById('f-etf').value==='OTRO' ? '' : 'none';
+  autoNota();   // compras, ventas y dividendos seguidos conservan su nota automática ("Compra VOO")
 }
 
 function eliminar(i) {

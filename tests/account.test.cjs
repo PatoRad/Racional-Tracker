@@ -505,3 +505,16 @@ test('Enter con el foco en Cancelar no guarda la edición; en un campo sí',asyn
   assert.equal(await app.run('colaGuardado'),true);
   assert.equal(app.run('records[0].desc'),'Cambio no deseado');
 });
+test('tras agregar una compra la nota automática queda lista para la siguiente',async()=>{
+  const app=await loadApp([fixture()]);
+  app.element('f-tipo').value='compra';app.element('f-etf').value='VXUS';app.run('toggleClpFields()');
+  assert.equal(app.element('f-desc').value,'Compra VXUS');
+  app.element('f-monto').value='25';app.run('agregar()');
+  assert.equal(app.run('records.at(-1).desc'),'Compra VXUS');
+  assert.equal(app.element('f-desc').value,'Compra VXUS');
+  assert.equal(app.element('f-monto').value,'');
+  // En un depósito la nota sigue quedando vacía para escribir la siguiente.
+  app.element('f-tipo').value='aporte';app.run('toggleClpFields()');
+  app.element('f-desc').value='Depósito sintético';app.element('f-monto').value='10';app.run('agregar()');
+  assert.equal(app.element('f-desc').value,'');
+});

@@ -824,6 +824,9 @@ function renderRespaldoInfo() {
 }
 function exportarJSON() {
   if (!store || !store.uid) return;
+  // Antes de cargar, records está vacío: un respaldo así no sirve y además marcaría la fecha de respaldo.
+  // Se permite si hay una copia local sin subir (store.dirty).
+  if (!store.loaded && !store.dirty) { alert('Espera a que cargue tu portafolio antes de exportar.'); return; }
   // Incluye los valores mensuales como referencia; Importar JSON solo restaura los movimientos.
   const blob = new Blob([JSON.stringify({version:2, ownerUid:store.uid, exportado:hoyISO(), records, valuaciones}, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);

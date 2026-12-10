@@ -42,3 +42,12 @@ test('vuelve a ofrecerlo pasados 25 días y no descarga si se rechaza', async ()
   assert.equal(app.downloads.length, 0);
   assert.equal(app.storage.get(clave), '2026-12-01');
 });
+
+test('exportar antes de que cargue el portafolio no descarga un respaldo vacío ni marca la fecha', async () => {
+  const app = await loadApp([fixture()], {queryDeferred:new Promise(() => {})});
+  assert.equal(app.store.loaded, false);
+  app.run('exportarJSON()');
+  assert.equal(app.downloads.length, 0);
+  assert.equal([...app.storage.keys()].some(k => k.endsWith(':ultimo-respaldo')), false);
+  assert.match(app.alerts.at(-1), /Espera a que cargue/);
+});

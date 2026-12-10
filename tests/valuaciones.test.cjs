@@ -264,8 +264,9 @@ test('la tabla de costos muestra valor y ganancia por ETF con el último mes gua
   // Un ETF con valor pero sin compras con acciones muestra su valor sin inventar ganancia.
   assert.match(fila('VNQ'), /\$25\.00<\/td><td class="right mono dim">—/);
   assert.equal(fila('VWO'), undefined);
-  // Total: costo 600, valor 655.
-  assert.match(fila('Total'), /\$600\.00.*\$655\.00.*\+\$55\.00/);
+  // Total: solo ETF con costo conocido (VOO y VXUS): costo 600, valor 630. VNQ no suma ganancia inventada.
+  assert.match(fila('Total'), /\$600\.00.*\$630\.00.*\+\$30\.00/);
+  assert.match(html, /El total no incluye VNQ porque no tiene acciones registradas/);
   assert.match(html, /Valor según Racional en diciembre de 2026/);
   assert.match(html, /Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos/);
 });

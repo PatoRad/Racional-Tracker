@@ -182,6 +182,26 @@ test('XIRR usa el valor de mercado a su fecha e ignora depósitos posteriores', 
   assert.match(app.element('xirr-nota').textContent, /valor de mercado de diciembre de 2026 \(\$1,100\.00/);
 });
 
+test('la ganancia real solo resta los depósitos hasta la fecha de los valores guardados', async () => {
+  // Valores guardados el 20/11; el depósito del 27/11 y el de enero no están en esos valores.
+  const app = await loadApp([fixture({monto:1000, fecha:'01/10/2026'}), fixture({monto:500, fecha:'27/11/2026'}),
+    fixture({monto:300, fecha:'27/01/2027'})]);
+  app.db.data.set(VAL+'2026-10', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,5))), valores:{VOO:1050}});
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,10,20))), valores:{VOO:1100}});
+  await app.run('cargarValuaciones(true)');
+  const m = plain(app.run('resumenMercado()'));
+  assert.equal(m.gan, 100);
+  assert.equal(m.pct, 10);
+  assert.equal(app.element('kr').textContent, '+$100.00');
+  const resumen = app.element('valores-resumen').innerHTML;
+  assert.match(resumen, /Capital neto aportado<\/span><b>\$1,000\.00/);
+  assert.match(resumen, /\+\$100\.00 \(\+10\.0%\)/);
+  // Octubre se cargó tarde (en diciembre): su corte es el fin de octubre, sin el depósito de noviembre.
+  const hist = app.element('valores-historial').innerHTML;
+  assert.match(hist.split('val-row').find(f => f.includes('octubre')), /\+\$50\.00/);
+  assert.match(hist.split('val-row').find(f => f.includes('noviembre')), /\+\$100\.00/);
+});
+
 test('Portafolio muestra la distribución por valor de mercado y marca el próximo aporte', async () => {
   const app = await loadApp([fixture({monto:1000}), fixture({tipo:'compra', etf:'VOO', monto:900, acciones:2, desc:'Compra VOO'})]);
   // Sin valores guardados: por costo (todo en VOO).

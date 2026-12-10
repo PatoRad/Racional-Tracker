@@ -717,9 +717,13 @@ function recomendarCompra(valores) {
   const puntos = c => ETF_TARGET[c.etf] - c.pct, max = Math.max(...candidatos.map(puntos));
   return candidatos.filter(c => max - puntos(c) < 1).reduce((a, b) => b.pct < a.pct ? b : a);
 }
-// Capital neto (depósitos - retiros) registrado hasta el último día del mes.
-function capitalNetoAl(mes) {
-  const [y,m] = mes.split('-').map(Number), fin = new Date(y, m, 1).getTime();
+// Capital neto (depósitos - retiros) registrado hasta el corte de una valuación: el fin del día en que se
+// guardó o, si se guardó después (un mes cargado tarde), el fin de su mes. Los depósitos posteriores no
+// están en esos valores y no deben restarse a la ganancia.
+function capitalNetoAl(v) {
+  const [y,m] = v.mes.split('-').map(Number), [fy,fm,fd] = String(v.fecha || '').split('-').map(Number);
+  const finMes = new Date(y, m, 1).getTime(), finDia = new Date(fy, fm - 1, fd + 1).getTime();
+  const fin = Number.isFinite(finDia) ? Math.min(finMes, finDia) : finMes;
   return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t < fin; })).capitalNeto;
 }
 async function cargarValuaciones(forzar = false) {
@@ -789,7 +793,7 @@ function renderValores() {
     resumen.innerHTML = '<p class="val-nota">Ingresa una vez al mes los valores por ETF que muestra Racional para ver tu valor de mercado, tu ganancia real y a qué ETF va el próximo aporte.</p>';
     hist.innerHTML = ''; return;
   }
-  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
+  const total = totalValuacion(ultimo), capital = capitalNetoAl(ultimo), gan = total - capital;
   const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
   const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
   const rec = recomendarCompra(ultimo.valores);
@@ -801,9 +805,9 @@ function renderValores() {
     (rec ? '<div class="val-rec">Próximo aporte, entero a <b>' + rec.etf + '</b> · está en ' + rec.pct.toFixed(1) + '% (objetivo ' + ETF_TARGET[rec.etf].toFixed(1) + '%) y le faltan ' + fmtU(rec.brecha) + ' para llegar.' +
       '<div class="val-nota">Calculado con los valores de ' + nombreMes(ultimo.mes) + '. Si el mercado se movió mucho, actualízalos antes de comprar. Nunca sugiere vender.</div></div>'
       : '<div class="val-rec">Todos los ETF están en su objetivo.</div>') +
-    '<p class="val-nota">La ganancia real compara el valor de tus ETF con tus depósitos menos retiros registrados; no incluye saldo sin invertir.</p>';
+    '<p class="val-nota">La ganancia real compara el valor de tus ETF con tus depósitos menos retiros registrados hasta la fecha de esos valores; no incluye saldo sin invertir.</p>';
   hist.innerHTML = valuaciones.slice().reverse().map(v => {
-    const t = totalValuacion(v), g = t - capitalNetoAl(v.mes);
+    const t = totalValuacion(v), g = t - capitalNetoAl(v);
     return '<div class="val-row"><span class="val-mes">' + nombreMes(v.mes) + '</span>' +
       '<span class="val-num">' + fmtU(t) + '</span>' +
       '<span class="val-num" style="color:' + (g >= 0 ? 'var(--green)' : 'var(--red)') + '">' + (g >= 0 ? '+' : '-') + fmtU(g) + '</span>' +
@@ -1396,7 +1400,7 @@ function renderPortafolio() {
 function resumenMercado() {
   const ultimo = valuaciones[valuaciones.length-1];
   if (!ultimo) return null;
-  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
+  const total = totalValuacion(ultimo), capital = capitalNetoAl(ultimo), gan = total - capital;
   return {mes: ultimo.mes, fecha: ultimo.fecha, total, gan, pct: capital > 0 ? gan / capital * 100 : null};
 }
 

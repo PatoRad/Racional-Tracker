@@ -6,7 +6,7 @@
 // trackerAccess es un custom claim emitido solo por administración; no por documentos.
 // No se almacenan roles ni UID proporcionados por el cliente.
 // Toda escritura de movimientos requiere avanzar la revisión en la misma operación.
-// valuaciones/{AAAA-MM}: {fecha timestamp, valores map ETF -> USD 0..1e12}; valores de mercado
+// valuaciones/{AAAA-MM} (desde 2000-01, igual que validValuation): {fecha timestamp, valores map ETF -> USD 0..1e12}; valores de mercado
 // mensuales copiados de Racional. Independientes de los movimientos: no avanzan la revisión.
 rules_version = '2';
 service cloud.firestore {
@@ -78,7 +78,7 @@ service cloud.firestore {
       match /valuaciones/{mes} {
         allow read: if portfolioId == 'main' && isOwner(uid);
         allow create, update: if portfolioId == 'main' && isOwner(uid) &&
-          mes.matches('^[0-9]{4}-(0[1-9]|1[0-2])$') &&
+          mes.matches('^[2-9][0-9]{3}-(0[1-9]|1[0-2])$') &&
           isValidValuation(request.resource.data);
         allow delete: if portfolioId == 'main' && isOwner(uid);
       }

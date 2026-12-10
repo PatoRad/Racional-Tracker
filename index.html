@@ -301,7 +301,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div class="card val-card" id="valores-card">
       <div class="card-title">Valores de mercado según Racional (USD)</div>
       <div class="val-form">
-        <div class="field"><label for="v-mes">Mes</label><input type="month" id="v-mes" style="width:145px" onchange="llenarValores()"/></div>
+        <div class="field"><label for="v-mes">Mes</label><input type="month" id="v-mes" style="width:145px" onchange="cambiarMesValores(this.value)"/></div>
         <div class="field"><label for="v-VOO">VOO</label><input type="number" id="v-VOO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
         <div class="field"><label for="v-VXUS">VXUS</label><input type="number" id="v-VXUS" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
         <div class="field"><label for="v-VWO">VWO</label><input type="number" id="v-VWO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
@@ -553,7 +553,7 @@ function limpiarVistaPrivada() {
   for (const id of ['f-desc','f-monto','f-clp','f-tc','f-hora','f-acciones','f-etf-otro','m-desc','m-monto','m-clp','m-tc','m-hora','m-acciones','m-etf-otro','meta-inp','v-mes','v-VOO','v-VXUS','v-VWO','v-XLE','v-GLDM','v-VNQ','proy-clp','proy-tc']) {
     document.getElementById(id).value = '';
   }
-  valuaciones = []; valuacionesUid = null;
+  valuaciones = []; valuacionesUid = null; mesValores = null;
   document.getElementById('form-wrap').style.display = 'none';
   refresh();
 }
@@ -762,6 +762,24 @@ function llenarValores() {
   if (!inp.value) inp.value = mesActual();
   const v = valuaciones.find(x => x.mes === inp.value);
   for (const e of Object.keys(ETF_TARGET)) document.getElementById('v-'+e).value = v && v.valores[e] !== undefined ? v.valores[e] : '';
+  mesValores = inp.value;
+}
+// Mes cuyos valores muestra el formulario. Cambiar de mes con valores escritos sin guardar pide confirmación.
+let mesValores = null;
+function valoresSinGuardar() {
+  const v = valuaciones.find(x => x.mes === mesValores);
+  return Object.keys(ETF_TARGET).some(e => {
+    const raw = String(document.getElementById('v-'+e).value).trim();
+    return raw !== '' && (!v || Number(raw) !== v.valores[e]);
+  });
+}
+function cambiarMesValores(mes) {
+  const inp = document.getElementById('v-mes');
+  if (mesValores && mes !== mesValores && valoresSinGuardar() &&
+      !confirm('Los valores escritos para ' + nombreMes(mesValores) + ' no están guardados. ¿Cambiar de mes y descartarlos?')) {
+    inp.value = mesValores; return;
+  }
+  inp.value = mes; llenarValores();
 }
 async function guardarValores() {
   if (!puedeEditar()) return;
@@ -789,9 +807,7 @@ async function eliminarValores(mes) {
   try { await store.deleteValuation(mes); await cargarValuaciones(true); }
   catch(error) { setSt('No se pudieron eliminar los valores. Inténtalo de nuevo.', 'var(--red)'); }
 }
-function editarValores(mes) {
-  document.getElementById('v-mes').value = mes; llenarValores();
-}
+function editarValores(mes) { cambiarMesValores(mes); }
 function renderValores() {
   const resumen = document.getElementById('valores-resumen'), hist = document.getElementById('valores-historial');
   const ultimo = valuaciones[valuaciones.length-1];

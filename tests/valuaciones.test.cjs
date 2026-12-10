@@ -103,6 +103,26 @@ test('el formulario parte en el mes en curso', async () => {
   assert.equal(app.element('v-VOO').value, '');
 });
 
+test('cambiar de mes con valores escritos sin guardar pide confirmación', async () => {
+  const app = await loadApp([fixture()], {confirm:false});
+  app.db.data.set(VAL+'2020-01', {fecha:new FakeTimestamp(new Date(Date.UTC(2020,0,31))), valores});
+  await app.run('cargarValuaciones(true)');
+  const actual = app.run('mesActual()');
+  app.element('v-VOO').value = '123';
+  app.run("cambiarMesValores('2020-01')");
+  assert.match(app.calls.confirmations.at(-1), /no están guardados/);
+  assert.equal(app.element('v-mes').value, actual);
+  assert.equal(app.element('v-VOO').value, '123');
+  // Sin cambios por guardar no pregunta: ver un mes guardado y volver.
+  app.element('v-VOO').value = '';
+  const antes = app.calls.confirmations.length;
+  app.run("editarValores('2020-01')");
+  assert.equal(app.element('v-VOO').value, 420);
+  app.run('cambiarMesValores(mesActual())');
+  assert.equal(app.calls.confirmations.length, antes);
+  assert.equal(app.element('v-mes').value, actual);
+});
+
 test('desde el día 27 pide actualizar los valores si son de antes del depósito', async () => {
   const app = await loadApp([fixture()]);
   const aviso = (y, m, d) => app.run('avisoValores(new Date(' + y + ',' + (m - 1) + ',' + d + '))');

@@ -17,7 +17,7 @@ La sesión real, las reglas, App Check, el guardado y la recuperación del respa
 - Valor estimado a partir de movimientos, rendimiento y comisiones, no de precios de mercado.
 - Asignación objetivo para VOO, VXUS, VWO, XLE, GLDM y VNQ.
 - Asignación estimada por **costo histórico remanente** cuando existen unidades registradas; no representa la valoración de mercado.
-- Costo promedio, rendimiento simple y rentabilidad anualizada estimada (XIRR).
+- Costo promedio, rendimiento simple neto de comisiones y rentabilidad anualizada estimada (XIRR).
 - Registro mensual de valores de mercado por ETF (ingresados a mano desde Racional), con ganancia real e indicación del ETF más rezagado para el próximo aporte.
 - Importación/exportación JSON y exportación XLSX.
 
@@ -66,7 +66,8 @@ La suite de cliente simula Firebase, el almacenamiento y el navegador. La suite 
 - El documento legado compartido permanece bloqueado; no se migra ni se consulta automáticamente. La autorización se basa en Firebase Auth y claims administrativos, no en roles que el usuario pueda escribir en documentos.
 - Las posiciones se aproximan por costo histórico; los activos «Otro» no están incluidos en la distribución objetivo.
 - Los respaldos en `localStorage` no están cifrados y no sustituyen una copia externa. Exporta JSON y consérvalo en un lugar confiable. No hay historial inmutable ni se ha configurado respaldo administrado/PITR o protección de eliminación de la base.
-- El XIRR utiliza la última fecha registrada como valoración terminal; hay que contrastarlo con datos representativos.
+- El XIRR termina en la fecha de los últimos valores de mercado guardados (sin pasar del fin de su mes) y solo cuenta los depósitos y retiros hasta entonces; sin valores guardados usa el valor estimado al último movimiento. La ganancia real usa el mismo corte. Hay que contrastarlo con datos representativos.
+- Los movimientos de tipo Rebalanceo se registran solo como referencia: no cambian totales, costos ni posiciones.
 - Dependencias de CDN, especialmente XLSX 0.18.5, requieren revisión y actualización.
 - Se comprobó un flujo real del propietario, pero no se declara auditoría exhaustiva de todos los dispositivos, cálculos o escenarios de producción. Los conflictos entre dos clientes se prueban en el emulador.
 - No compartas respaldos, tokens ni credenciales privadas en el repositorio o en reportes. Las claves públicas de configuración no sustituyen las reglas de seguridad.

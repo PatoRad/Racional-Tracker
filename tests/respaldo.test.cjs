@@ -42,3 +42,20 @@ test('vuelve a ofrecerlo pasados 25 días y no descarga si se rechaza', async ()
   assert.equal(app.downloads.length, 0);
   assert.equal(app.storage.get(clave), '2026-12-01');
 });
+
+test('mientras el portafolio no carga no exporta un respaldo vacío ni registra la fecha', async () => {
+  const app = await loadApp([fixture()]);
+  app.run('store.backup(store.records)');
+  app.db.listeners.get(app.store.meta.path).error(Error('unavailable'));
+  // Simula una sesión cuya primera carga nunca terminó: vista vacía y sin cambios locales.
+  app.run('store.loaded = false; store.records = []; records = [];');
+  app.run('exportarJSON()');
+  assert.equal(app.downloads.length, 0);
+  assert.match(app.alerts.at(-1), /Espera a que cargue tu portafolio/);
+  assert.equal([...app.storage.keys()].some(k => CLAVE.test(k)), false);
+  // Una copia local recuperada sí se puede exportar aunque la nube no responda.
+  app.run('store.restore()');
+  app.run('exportarJSON()');
+  assert.equal(JSON.parse(app.downloads.find(d => d.parts).parts[0]).records.length, 1);
+  assert.equal([...app.storage.keys()].some(k => CLAVE.test(k)), true);
+});

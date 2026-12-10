@@ -829,6 +829,8 @@ function renderRespaldoInfo() {
 }
 function exportarJSON() {
   if (!store || !store.uid) return;
+  // Sin una carga completa ni cambios locales la vista está vacía: un archivo así no es un respaldo.
+  if (!store.loaded && !store.dirty) { alert('Espera a que cargue tu portafolio antes de exportar: aún no hay movimientos que respaldar.'); return; }
   // Incluye los valores mensuales como referencia; Importar JSON solo restaura los movimientos.
   const blob = new Blob([JSON.stringify({version:2, ownerUid:store.uid, exportado:hoyISO(), records, valuaciones}, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
@@ -836,7 +838,7 @@ function exportarJSON() {
   a.href = url; a.download = 'libro-portafolio-' + hoyISO() + '.json'; a.click();
   URL.revokeObjectURL(url);
   const clave = claveRespaldo();
-  try { if (clave) localStorage.setItem(clave, hoyISO()); } catch(error) { /* Sin almacenamiento local no se recuerda la fecha. */ }
+  try { if (clave && records.length) localStorage.setItem(clave, hoyISO()); } catch(error) { /* Sin almacenamiento local no se recuerda la fecha. */ }
   renderRespaldoInfo();
 }
 // Al guardar los valores del mes se ofrece un respaldo si el último tiene más de 25 días o no existe.

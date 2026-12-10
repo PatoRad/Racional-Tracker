@@ -1008,7 +1008,7 @@ function refresh() { updateKPIs(); renderTabla(); renderPortafolio(); renderRend
 
 // Única fórmula del valor estimado (no es valor de mercado):
 // aportes - retiros + rendimiento + dividendos - comisiones.
-// La rentabilidad simple se mide sobre el capital neto (aportes - retiros).
+// La rentabilidad simple (rendimiento neto de comisiones) se mide sobre el capital neto (aportes - retiros).
 function totales(lista = records) {
   const sum = t => lista.filter(r=>r.tipo===t).reduce((s,r)=>s+r.monto,0);
   const aportes = sum('aporte'), retiros = sum('retiro'), comis = sum('comision');
@@ -1016,17 +1016,19 @@ function totales(lista = records) {
   const rend = rendPrecio + dividendos;
   const valorBruto = aportes - retiros + rend - comis;
   const capitalNeto = aportes - retiros;
-  return {aportes, retiros, comis, rendPrecio, dividendos, rend, capitalNeto, valorBruto,
-    valor: Math.max(0, valorBruto), pct: capitalNeto > 0 ? rend/capitalNeto*100 : 0};
+  // Rendimiento neto = rendimiento + dividendos - comisiones: lo que el valor estimado gana sobre el capital neto.
+  const rendNeto = rend - comis;
+  return {aportes, retiros, comis, rendPrecio, dividendos, rend, rendNeto, capitalNeto, valorBruto,
+    valor: Math.max(0, valorBruto), pct: capitalNeto > 0 ? rendNeto/capitalNeto*100 : 0};
 }
 
 function updateKPIs() {
-  const {aportes, rend, comis, valor, pct} = totales();
+  const {aportes, rendNeto, comis, valor, pct} = totales();
   const nA = records.filter(r=>r.tipo==='aporte').length;
   document.getElementById('ki').textContent    = fmtU(aportes);
   document.getElementById('ki-sub').textContent = nA + ' depósito' + (nA!==1?'s':'');
   // Con un valor de mercado guardado se muestra la ganancia real; si no, el rendimiento contable.
-  const m = resumenMercado(), g = m ? m.gan : rend, gp = m ? m.pct : pct;
+  const m = resumenMercado(), g = m ? m.gan : rendNeto, gp = m ? m.pct : pct;
   document.getElementById('kr-label').textContent = m ? 'Ganancia real' : 'Rendimiento';
   document.getElementById('kr').textContent    = (g>=0?'+':'')+fmtSignedU(g);
   document.getElementById('kr').className      = 'kpi-val '+(g>=0?'g':'r');
@@ -1505,7 +1507,7 @@ function renderProyeccion() {
 }
 
 function renderRendimiento() {
-  const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
+  const {aportes, dividendos, rendNeto: rend, retiros, comis, valor, pct} = totales();
 
   const xirr = calcXIRR(), m = resumenMercado();
   const card = (x, cls) => `<div class="stat ${cls}"><div class="stat-label">${x.label}</div><div class="stat-val" style="color:${x.color}">${x.val}</div></div>`;
@@ -1517,7 +1519,7 @@ function renderRendimiento() {
     xirrCard,
   ] : [
     {label:'Valor estimado', val:fmtU(valor), color:'var(--blue)'},
-    {label:'Rendimiento acum.', val:(rend>=0?'+':'')+fmtSignedU(rend), color:rend>=0?'var(--green)':'var(--red)'},
+    {label:'Rendimiento neto', val:(rend>=0?'+':'')+fmtSignedU(rend), color:rend>=0?'var(--green)':'var(--red)'},
     xirrCard,
   ];
   const minor = [

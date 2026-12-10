@@ -152,3 +152,16 @@ test('Rendimiento ya no registra ajustes desde el valor actual: remite a los val
   assert.doesNotMatch(html, /registrarRendimientoAuto|valor-actual-inp/);
   assert.match(html, /id="valor-actual-nota"[\s\S]*Portafolio → Valores de mercado/);
 });
+
+test('rendimiento y rentabilidad simple descuentan comisiones, igual que el valor estimado', async () => {
+  const app = await loadApp([
+    fixture({ monto: 1000 }),
+    fixture({ tipo: 'comision', monto: 50, desc: 'Comisión sintética', fecha: '01/02/2026' })
+  ]);
+  app.run('refresh()');
+  assert.equal(app.element('kv').textContent, '$950.00');
+  assert.equal(app.element('kr').textContent, '-$50.00');
+  assert.equal(app.element('kr-pct').textContent, '-5.00%');
+  assert.match(app.element('stat-row').innerHTML, /Rendimiento neto[\s\S]*-\$50\.00/);
+  assert.match(app.element('stat-row2').innerHTML, /-5\.00%/);
+});

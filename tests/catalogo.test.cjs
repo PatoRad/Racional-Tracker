@@ -19,6 +19,10 @@ test('catálogo: objetivos sin cambios, suman 99 y cada ETF tiene nombre y color
     assert.match(e.color, /^#[0-9a-f]{6}$/);
   }
   assert.throws(() => { catalogo.ETFS[0].objetivo = 50; });
+  assert.throws(() => { catalogo.OBJETIVOS.VOO = 50; });
+  assert.throws(() => { catalogo.NOMBRES.VOO = 'x'; });
+  assert.throws(() => { catalogo.COLORES.VOO = '#000000'; });
+  assert.equal(catalogo.OBJETIVOS.VOO, 35);
 });
 
 test('firestore.rules acepta exactamente los ETF del catálogo en valuaciones', () => {

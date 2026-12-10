@@ -19,7 +19,7 @@ La sesión real, las reglas, App Check, el guardado y la recuperación del respa
 - Asignación estimada por **costo histórico remanente** cuando existen unidades registradas; no representa la valoración de mercado.
 - Costo promedio, rendimiento simple neto de comisiones y rentabilidad anualizada estimada (XIRR).
 - Registro mensual de valores de mercado por ETF (ingresados a mano desde Racional), con ganancia real e indicación del ETF más rezagado para el próximo aporte.
-- Importación/exportación JSON y exportación XLSX.
+- Importación/exportación JSON (incluye los valores mensuales, que al importar se restauran con confirmación) y exportación XLSX con hojas de movimientos y de valores mensuales.
 
 ## Arquitectura
 

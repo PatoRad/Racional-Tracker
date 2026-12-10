@@ -1,7 +1,7 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {loadApp,fixture,FakeTimestamp} = require('./helpers.cjs');
+const {loadApp,fixture,FakeTimestamp,settle} = require('./helpers.cjs');
 const {validValuation} = require('../account-store.js');
 const VAL = 'users/user-a/portfolios/main/valuaciones/';
 const valores = {VOO:420,VXUS:180,VWO:205,XLE:125,GLDM:95,VNQ:80};
@@ -318,4 +318,34 @@ test('la tabla de costos muestra valor y ganancia por ETF con el último mes gua
   assert.match(html, /El total no incluye VNQ porque no tiene acciones registradas/);
   assert.match(html, /Valor según Racional en diciembre de 2026/);
   assert.match(html, /Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos/);
+});
+
+test('importar un respaldo restaura también los valores mensuales, con confirmación', async () => {
+  // Exportar desde una cuenta con un mes guardado.
+  const origen = await loadApp([fixture({monto:1000})]);
+  llenar(origen, '2026-11', valores);
+  await origen.run('guardarValores()');
+  origen.run('exportarJSON()');
+  const archivo = origen.downloads.filter(d => d.parts).at(-1).parts[0];
+  // Importar en la misma cuenta, con la nube vacía de valores.
+  const app = await loadApp([fixture({monto:5})]);
+  app.context.upload = {contents: archivo};
+  app.run("importarJSON({target:{files:[upload],value:'r.json'}})");
+  await settle(); await settle();
+  assert.match(app.calls.confirmations.at(-1), /trae 1 mes\(es\) de valores de mercado/);
+  const doc = app.db.data.get(VAL+'2026-11');
+  assert.deepEqual(plain(doc.valores), valores);
+  assert.equal(app.run('valuaciones.length'), 1);
+  assert.equal(app.run('records[0].monto'), 1000);
+});
+
+test('valores mensuales inválidos en el respaldo no se restauran y los movimientos sí', async () => {
+  const app = await loadApp([fixture({monto:5})]);
+  const malo = {version:2, ownerUid:'user-a', records:[fixture({monto:7})], valuaciones:[{mes:'1999-12', fecha:'1999-12-01', valores}]};
+  app.context.upload = {contents: JSON.stringify(malo)};
+  app.run("importarJSON({target:{files:[upload],value:'r.json'}})");
+  await settle(); await settle();
+  assert.match(app.alerts.at(-1), /no son válidos y no se restauraron/);
+  assert.equal([...app.db.data.keys()].some(k => k.includes('/valuaciones/')), false);
+  assert.equal(app.run('records[0].monto'), 7);
 });

@@ -338,7 +338,7 @@ function exportarJSON() {
   if (!store || !store.uid) return;
   // Sin una carga completa ni cambios locales la vista está vacía: un archivo así no es un respaldo.
   if (!store.loaded && !store.dirty) { alert('Espera a que cargue tu portafolio antes de exportar: aún no hay movimientos que respaldar.'); return; }
-  // Incluye los valores mensuales como referencia; Importar JSON solo restaura los movimientos.
+  // Incluye los valores mensuales; Importar JSON restaura los movimientos y, con confirmación, los valores.
   const blob = new Blob([JSON.stringify({version:2, ownerUid:store.uid, exportado:hoyISO(), records, valuaciones}, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -426,6 +426,30 @@ function resumenErroresImportacion(lista) {
   }
   return [...counts].map(([field,count]) => field + ': ' + count).join('; ');
 }
+// Valores mensuales de un respaldo de esta cuenta (versión 2). Se restauran aparte de los movimientos,
+// con confirmación, y solo si todos son válidos; reemplazan los meses que coincidan.
+async function importarValuaciones(data, epoch) {
+  const lista = data && data.version === 2 && Array.isArray(data.valuaciones) ? data.valuaciones : [];
+  if (!lista.length) return;
+  const validas = lista.length <= 1200 && lista.every(v => v && typeof v === 'object' && typeof v.fecha === 'string' &&
+    /^\d{4}-\d{2}-\d{2}$/.test(v.fecha) && v.fecha >= '2000-01-01' && RacionalStorage.validValuation(v.mes, v.valores));
+  if (!validas) { alert('Los valores mensuales del archivo no son válidos y no se restauraron. Los movimientos sí se importaron.'); return; }
+  if (!confirm('El respaldo también trae ' + lista.length + ' mes(es) de valores de mercado. ¿Restaurarlos? Reemplazan los meses que ya tengas guardados con la misma fecha de mes.')) return;
+  let ok = 0;
+  try {
+    for (const v of lista) {
+      if (store.epoch !== epoch) return;
+      const [y, m, d] = v.fecha.split('-').map(Number);
+      await store.saveValuation(v.mes, {...v.valores}, new Date(y, m - 1, d));
+      ok++;
+    }
+    setSt('✔ Importado, con ' + ok + ' mes(es) de valores', 'var(--green)', 2500);
+  } catch(error) {
+    setSt('Se restauraron ' + ok + ' de ' + lista.length + ' meses de valores. Vuelve a importar el archivo para completar.', 'var(--red)');
+  } finally {
+    if (store.epoch === epoch) await cargarValuaciones(true);
+  }
+}
 function importarJSON(ev) {
   if (!puedeEditar()) return;
   const epoch = store.epoch;
@@ -474,6 +498,7 @@ function importarJSON(ev) {
         return;
       }
       setSt('✔ Importado','var(--green)',2500);
+      await importarValuaciones(data, epoch);
     } catch (err) { alert('Archivo JSON inválido.'); }
   };
   reader.onerror = () => { if (store.epoch === epoch) alert('No se pudo leer el archivo. No se modificaron tus movimientos.'); };

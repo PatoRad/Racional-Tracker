@@ -7,7 +7,7 @@ Este repositorio es público: no escribas aquí (ni en issues, PRs o comentarios
 personales, montos reales, respaldos, tokens ni credenciales.
 
 ## Arquitectura
-- `index.html`: interfaz, CSS y cálculos (KPIs, tabla, gráficos, XIRR, costo promedio).
+- `index.html`: interfaz y CSS. `app.js`: cálculos y lógica (KPIs, tabla, gráficos, XIRR, costo promedio).
   `totales()` es la única fuente de los totales; KPIs, gráficos y XIRR la usan
 - `account-store.js`: persistencia en Firestore bajo `users/{uid}/portfolios/main` +
   subcolección `movements/{id}`. Escrituras en transacciones con `revision` y detección de
@@ -25,7 +25,9 @@ personales, montos reales, respaldos, tokens ni credenciales.
   compartido `/libro` debe seguir bloqueado
 - Librerías: Chart.js 4.4.1 y SheetJS 0.18.5 desde cdnjs.cloudflare.com; Firebase desde
   gstatic.com, todas con SRI (`integrity`). No agregar otros orígenes de scripts.
-  `index.html` tiene una CSP en `<meta>`: un origen nuevo exige actualizarla y probar el
+  `index.html` tiene una CSP en `<meta>` sin `'unsafe-inline'` en `script-src`: nada de `<script>` con
+  código ni `onclick=`/`onchange=`/`oninput=`; los controles usan `data-accion`, `data-cambio` o
+  `data-entrada` y su función va en `ACCIONES`, `CAMBIOS` o `ENTRADAS` de `app.js`. Un origen nuevo exige actualizarla y probar el
   login con Google en el sitio publicado
 - Límites: 10.000 movimientos, JSON de 2 MB, 400 cambios atómicos por operación
 

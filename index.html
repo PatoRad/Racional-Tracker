@@ -1204,10 +1204,13 @@ function saveEdit() {
   }
   // CLP y TC solo aplican a depósitos y retiros; si el campo está oculto no se guarda.
   const usaClpTc = tipo === 'aporte' || tipo === 'retiro';
+  // Igual que al agregar: el signo solo importa en rendimiento; en el resto se guarda el valor absoluto.
+  const montoIn = Number(document.getElementById('m-monto').value);
+  if (!Number.isFinite(montoIn) || (tipo !== 'rendimiento' && montoIn === 0)) { alert('Ingresa un monto válido en USD.'); return; }
   const editado = {
     ...records[editIdx],
     desc:  document.getElementById('m-desc').value.trim()||records[editIdx].desc,
-    monto: parseFloat(document.getElementById('m-monto').value)||0,
+    monto: tipo === 'rendimiento' ? montoIn : Math.abs(montoIn),
     tipo:  tipo,
     clp:   usaClpTc ? (parseFloat(document.getElementById('m-clp').value)||0) : 0,
     tc:    usaClpTc ? (parseFloat(document.getElementById('m-tc').value)||0) : 0,

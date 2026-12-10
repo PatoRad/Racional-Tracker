@@ -401,6 +401,17 @@ test('editar un depósito conserva su CLP y TC',async()=>{
   assert.equal(await app.run('colaGuardado'),true);
   assert.equal(app.run('records[0].clp'),25000);assert.equal(app.run('records[0].tc'),950);
 });
+test('editar con monto negativo guarda el valor absoluto, salvo en rendimiento',async()=>{
+  const app=await loadApp([fixture({monto:100}),fixture({tipo:'rendimiento',monto:5,desc:'Ajuste sintético',fecha:'02/01/2026'})]);
+  app.run('openEdit(0)');app.element('m-monto').value='-120';app.run('saveEdit()');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[0].monto'),120);
+  app.run('openEdit(1)');app.element('m-monto').value='-7';app.run('saveEdit()');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[1].monto'),-7);
+  app.run('openEdit(0)');app.element('m-monto').value='';app.run('saveEdit()');
+  assert.match(app.alerts.at(-1),/monto válido/);assert.equal(app.run('records[0].monto'),120);
+});
 test('la confirmación de borrado describe el movimiento y cancelar no borra',async()=>{
   const app=await loadApp([fixture({desc:'Depósito de prueba',monto:26.5})],{confirm:false});
   app.run('eliminar(0)');

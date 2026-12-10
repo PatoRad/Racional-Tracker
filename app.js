@@ -1151,6 +1151,15 @@ async function exportarExcel() {
     ['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC'],
     ...records.map(r=>[r.fecha,r.hora||'',TYPE_LABELS[r.tipo]||r.tipo,r.desc,r.etf||'',r.monto,r.acciones||'',r.clp||'',r.tc||''])
   ]),'Movimientos');
+  // Valores de mercado mensuales de Racional, con la ganancia real de cada mes (mismo corte que la tarjeta).
+  if (valuaciones.length) {
+    const etfs = Object.keys(ETF_TARGET), r2 = n => Math.round(n * 100) / 100;
+    XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
+      ['Mes','Guardado',...etfs,'Total (USD)','Capital neto (USD)','Ganancia (USD)'],
+      ...valuaciones.map(v => { const t = totalValuacion(v), c = capitalNetoAl(v);
+        return [v.mes, v.fecha, ...etfs.map(e => v.valores[e] ?? ''), r2(t), r2(c), r2(t - c)]; })
+    ]),'Valores mensuales');
+  }
   XLSX.writeFile(wb,'libro_'+hoy().replace(/\//g,'-')+'.xlsx');
 }
 

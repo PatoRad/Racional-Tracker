@@ -428,6 +428,21 @@ test('Excel incluye hora, activo y acciones',async()=>{
   assert.deepEqual(JSON.parse(JSON.stringify(header)),['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC']);
   assert.deepEqual(JSON.parse(JSON.stringify(row)),['01/01/2026','10:30','Compra','Compra VOO','VOO',26,0.05,'','']);
 });
+test('Excel agrega una hoja con los valores mensuales y su ganancia real',async()=>{
+  const app=await loadApp([fixture({monto:1000}),fixture({monto:500,fecha:'27/11/2026'})]);
+  app.run("valuaciones=[{mes:'2026-11',fecha:'2026-11-20',valores:{VOO:1000,VXUS:100.5,VWO:0,XLE:0,GLDM:0,VNQ:0}}]");
+  const hojas=[];
+  app.context.window.XLSX={utils:{book_new:()=>({}),aoa_to_sheet:rows=>rows,book_append_sheet(wb,rows,nombre){hojas.push([nombre,rows]);}},writeFile(){}};
+  await app.run('exportarExcel()');
+  assert.deepEqual(hojas.map(h=>h[0]),['Movimientos','Valores mensuales']);
+  const [header,fila]=JSON.parse(JSON.stringify(hojas[1][1]));
+  assert.deepEqual(header,['Mes','Guardado','VOO','VXUS','VWO','XLE','GLDM','VNQ','Total (USD)','Capital neto (USD)','Ganancia (USD)']);
+  // El depósito del 27/11 es posterior a los valores (20/11): no se resta.
+  assert.deepEqual(fila,['2026-11','2026-11-20',1000,100.5,0,0,0,0,1100.5,1000,100.5]);
+  // Sin valores guardados no se agrega la hoja.
+  hojas.length=0;app.run('valuaciones=[]');await app.run('exportarExcel()');
+  assert.deepEqual(hojas.map(h=>h[0]),['Movimientos']);
+});
 test('SheetJS no se carga al abrir: se descarga con SRI recién al exportar Excel',async()=>{
   const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
   assert.doesNotMatch(html,/<script src="[^"]*xlsx/);

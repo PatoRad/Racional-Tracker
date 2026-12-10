@@ -1459,7 +1459,8 @@ function calcXIRR() {
   const dias = (fin.getTime() - t0) / 86400000;
   if (dias < 30 || valor <= 0) return null;
   const npv = r => flujos.reduce((s, f) => s + f.v / Math.pow(1 + r, (f.t.getTime() - t0) / 86400000 / 365), 0);
-  let lo = -0.99, hi = 10;
+  // Hasta 100 (10.000% anual): con historias cortas una ganancia chica se anualiza muy alto y antes quedaba en "—".
+  let lo = -0.99, hi = 100;
   if (npv(lo) * npv(hi) > 0) return null;
   for (let i = 0; i < 200; i++) {
     const mid = (lo + hi) / 2;

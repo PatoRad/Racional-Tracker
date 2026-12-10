@@ -165,3 +165,12 @@ test('rendimiento y rentabilidad simple descuentan comisiones, igual que el valo
   assert.match(app.element('stat-row').innerHTML, /Rendimiento neto[\s\S]*-\$50\.00/);
   assert.match(app.element('stat-row2').innerHTML, /-5\.00%/);
 });
+
+test('XIRR sobre 1000% anual se calcula en vez de quedar en blanco', async () => {
+  // 1000 → 1250 en 31 días: unos 1.270% anual.
+  const app = await loadApp([fixture({ monto: 1000, fecha: '01/01/2026' }),
+    fixture({ tipo: 'rendimiento', monto: 250, desc: 'Ajuste sintético', fecha: '01/02/2026' })]);
+  const x = JSON.parse(JSON.stringify(app.run('calcXIRR()')));
+  assert.ok(x && x.rate > 1000, 'XIRR ' + (x && x.rate));
+  assert.match(app.element('xirr-nota').textContent, /poco confiable/);
+});

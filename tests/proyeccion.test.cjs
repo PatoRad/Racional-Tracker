@@ -63,3 +63,11 @@ test('constancia: la tarjeta muestra 12 meses y el resumen', async () => {
   assert.match(app.element('const-nota').textContent, /Racha actual: \d+ mes/);
   assert.match(app.element('const-nota').textContent, /desde noviembre de 2026/);
 });
+
+test('constancia: un depósito con fecha futura no cuenta', async () => {
+  const app = await loadApp([fixture({fecha:'10/11/2026'}), fixture({fecha:'10/12/2026'}), fixture({fecha:'10/01/2062'})]);
+  const c = JSON.parse(JSON.stringify(app.run('constancia(new Date(2026,11,15))')));
+  assert.equal(c.conDeposito, 2);
+  assert.equal(c.total, 2);
+  assert.equal(c.racha, 2);
+});

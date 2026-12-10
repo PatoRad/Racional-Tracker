@@ -959,9 +959,11 @@ function calcXIRR() {
 // Constancia: meses con al menos un depósito. La racha cuenta meses seguidos hacia atrás; el mes en
 // curso suma si ya tiene depósito y, si aún no llega (llega cerca del día 27), no la corta.
 function constancia(hoy = new Date()) {
-  const meses = new Set(records.filter(r => r.tipo === 'aporte').map(r => { const [, m, y] = r.fecha.split('/'); return y + '-' + m; }));
   const clave = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
   const actual = clave(hoy);
+  // Un depósito con fecha futura (por ejemplo, un año mal escrito) no cuenta como mes con depósito.
+  const meses = new Set(records.filter(r => r.tipo === 'aporte').map(r => { const [, m, y] = r.fecha.split('/'); return y + '-' + m; })
+    .filter(mes => mes <= actual));
   let racha = 0;
   const d = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
   if (!meses.has(actual)) d.setMonth(d.getMonth() - 1);

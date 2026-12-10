@@ -107,6 +107,7 @@ async function loadApp(initialRecords=[],options={}) {
     setTimeout(){},alert:msg=>alerts.push(msg),confirm:msg=>{calls.confirmations.push(msg);return options.confirm!==false;}
   });
   vm.runInContext(fs.readFileSync(path.join(root,'account-store.js'),'utf8'),context);
+  vm.runInContext(fs.readFileSync(path.join(root,'calculos.js'),'utf8'),context);
   vm.runInContext(source,context,{filename:'index.html:inline',timeout:1000});
   await settle();
   return {context,db,storage,alerts,downloads,calls,events,

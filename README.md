@@ -23,7 +23,7 @@ La sesión real, las reglas, App Check, el guardado y la recuperación del respa
 
 ## Arquitectura
 
-`index.html` contiene la interfaz y los cálculos. `account-store.js` gestiona portafolios bajo `users/{uid}/portfolios/main` y movimientos individuales. Las escrituras son transacciones con revisión y comprobación de conflictos; la carga pagina de 500 en 500 y rechaza datos incompletos o que exceden el máximo. `app-config.js` contiene la configuración pública de App Check.
+`index.html` contiene la interfaz. `calculos.js` reúne los cálculos como funciones puras (sin pantalla ni Firebase): totales, costo promedio, XIRR, recomendación de compra y una única «foto» del portafolio que decide si se usa el valor de mercado o el estimado. `account-store.js` gestiona portafolios bajo `users/{uid}/portfolios/main` y movimientos individuales. Las escrituras son transacciones con revisión y comprobación de conflictos; la carga pagina de 500 en 500 y rechaza datos incompletos o que exceden el máximo. `app-config.js` contiene la configuración pública de App Check.
 
 Los respaldos locales son versionados por proyecto y UID, con una generación anterior. La importación de otro propietario se rechaza; los respaldos antiguos requieren confirmación y validación. Se admiten hasta 400 cambios atómicos por operación, 10000 registros y archivos JSON de 2 MB. Las importaciones mayores necesitan un procedimiento de migración separado; no dividir un reemplazo en importaciones sucesivas.
 

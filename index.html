@@ -12,6 +12,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check-compat.js" integrity="sha384-B/AP4FGRp30uqxiGDJ1XO7TvHcPxaZEPR798W+ASc3xztnppTUQe2E0ThTTM2+FH" crossorigin="anonymous"></script>
 <script src="app-config.js"></script>
 <script src="account-store.js"></script>
+<script src="calculos.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
 <style>
 :root {
@@ -517,9 +518,10 @@ tr:hover td{background:rgba(255,255,255,.02)}
 let records = [], tabFiltro = 'todos', sortOrden = 'recientes', editIdx = -1;
 let allocChart = null, lineChart = null;
 
-const ETF_TARGET_INPUT = {VOO:35,VXUS:18,VWO:19,XLE:11,GLDM:8,VNQ:8};
-const ETF_TARGET_SUM = Object.values(ETF_TARGET_INPUT).reduce((a,b)=>a+b,0);
-const ETF_TARGET = Object.fromEntries(Object.entries(ETF_TARGET_INPUT).map(([e,w])=>[e,w*100/ETF_TARGET_SUM]));
+// Los cálculos viven en calculos.js (funciones puras). Aquí solo se les pasan los datos de la vista.
+const Calc = RacionalCalculos;
+const ETF_TARGET = Calc.ETF_TARGET;
+const fotoActual = () => Calc.fotoPortafolio(records, valuaciones);
 const ETF_NAMES  = {VOO:'S&P 500',VXUS:'Int\'l ex-US',VWO:'Em. Markets',XLE:'Energía',GLDM:'Oro',VNQ:'Real Estate'};
 const ETF_COLORS = {VOO:'#c9a34e',VXUS:'#7aa2f7',VWO:'#d97706',XLE:'#dc2626',GLDM:'#eab308',VNQ:'#8b5cf6'};
 
@@ -705,23 +707,10 @@ function nombreMes(mes) {
   const [y,m] = mes.split('-').map(Number);
   return new Date(y, m-1, 1).toLocaleDateString('es-CL', {month:'long', year:'numeric'});
 }
-const totalValuacion = v => Object.values(v.valores).reduce((s,x) => s + x, 0);
-// Regla del proyecto: todo el aporte va al ETF con mayor brecha positiva respecto de su objetivo.
-// Desempate (igual que la skill rebalanceo-mensual): si otros quedan a menos de 1 punto de la
-// mayor brecha, gana el de menor peso actual en la cartera.
-function recomendarCompra(valores) {
-  const etfs = Object.keys(ETF_TARGET), total = etfs.reduce((s,e) => s + (valores[e] || 0), 0);
-  const candidatos = etfs.map(e => ({etf:e, brecha: ETF_TARGET[e] / 100 * total - (valores[e] || 0),
-    pct: total > 0 ? (valores[e] || 0) / total * 100 : 0})).filter(c => c.brecha > 0.005);
-  if (!candidatos.length) return null;
-  const puntos = c => ETF_TARGET[c.etf] - c.pct, max = Math.max(...candidatos.map(puntos));
-  return candidatos.filter(c => max - puntos(c) < 1).reduce((a, b) => b.pct < a.pct ? b : a);
-}
-// Capital neto (depósitos - retiros) registrado hasta el último día del mes.
-function capitalNetoAl(mes) {
-  const [y,m] = mes.split('-').map(Number), fin = new Date(y, m, 1).getTime();
-  return totales(records.filter(r => { const t = parseFechaHora(r).getTime(); return Number.isFinite(t) && t < fin; })).capitalNeto;
-}
+const totalValuacion = Calc.totalValuacion;
+// Regla de compra (mayor brecha, desempate por menor peso): ver recomendarCompra en calculos.js.
+const recomendarCompra = Calc.recomendarCompra;
+const capitalNetoAl = mes => Calc.capitalNetoAl(records, mes);
 async function cargarValuaciones(forzar = false) {
   if (!store || !store.uid || cargandoValuaciones || (!forzar && valuacionesUid === store.uid)) return;
   const uid = store.uid; cargandoValuaciones = true; valuacionesUid = uid;
@@ -784,15 +773,15 @@ function editarValores(mes) {
 }
 function renderValores() {
   const resumen = document.getElementById('valores-resumen'), hist = document.getElementById('valores-historial');
-  const ultimo = valuaciones[valuaciones.length-1];
+  const foto = fotoActual(), ultimo = foto.ultimaValuacion;
   if (!ultimo) {
     resumen.innerHTML = '<p class="val-nota">Ingresa una vez al mes los valores por ETF que muestra Racional para ver tu valor de mercado, tu ganancia real y a qué ETF va el próximo aporte.</p>';
     hist.innerHTML = ''; return;
   }
-  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
-  const ganPct = capital > 0 ? ' (' + (gan >= 0 ? '+' : '') + (gan / capital * 100).toFixed(1) + '%)' : '';
+  const total = foto.mercado.total, capital = foto.totales.capitalNeto, gan = foto.mercado.gan;
+  const ganPct = foto.mercado.pct !== null ? ' (' + (gan >= 0 ? '+' : '') + foto.mercado.pct.toFixed(1) + '%)' : '';
   const color = gan >= 0 ? 'var(--green)' : 'var(--red)';
-  const rec = recomendarCompra(ultimo.valores);
+  const rec = foto.recomendacion;
   resumen.innerHTML = avisoValores() + '<div class="val-kpis">' +
     '<div class="val-kpi"><span>Valor de mercado · ' + nombreMes(ultimo.mes) + '</span><b>' + fmtU(total) + '</b></div>' +
     '<div class="val-kpi"><span>Capital neto aportado</span><b>' + fmtSignedU(capital) + '</b></div>' +
@@ -974,12 +963,7 @@ const hoy  = () => { const d=new Date(); return String(d.getDate()).padStart(2,'
 const toInput = s => { const p=(s||'').split(/[\/-]/); return p.length===3?`${p[2]}-${p[1]}-${p[0]}`:''; };
 const fromInput = v => { if(!v) return hoy(); const [y,m,d]=v.split('-'); return `${d}/${m}/${y}`; };
 const fmtFecha = s => String(s || '').replace(/-/g,'/');
-const parseDate = s => { const p=s.split(/[\/-]/); return new Date(p[2],p[1]-1,p[0]); };
-const parseFechaHora = r => {
-  const d = parseDate(r.fecha);
-  if (r.hora) { const [hh,mm] = r.hora.split(':').map(Number); d.setHours(hh,mm,0,0); }
-  return d;
-};
+const parseDate = Calc.parseDate, parseFechaHora = Calc.parseFechaHora;
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TYPE_COLORS = {aporte:'var(--gold)',compra:'var(--blue)',venta:'var(--red)',rendimiento:'#b794f6',dividendo:'var(--green)',retiro:'var(--red)',comision:'var(--muted)',rebalanceo:'var(--muted)'};
@@ -995,33 +979,22 @@ function toggleForm() {
 
 function refresh() { updateKPIs(); renderTabla(); renderPortafolio(); renderRendimiento(); renderValores(); }
 
-// Única fórmula del valor estimado (no es valor de mercado):
-// aportes - retiros + rendimiento + dividendos - comisiones.
-// La rentabilidad simple se mide sobre el capital neto (aportes - retiros).
-function totales(lista = records) {
-  const sum = t => lista.filter(r=>r.tipo===t).reduce((s,r)=>s+r.monto,0);
-  const aportes = sum('aporte'), retiros = sum('retiro'), comis = sum('comision');
-  const rendPrecio = sum('rendimiento'), dividendos = sum('dividendo');
-  const rend = rendPrecio + dividendos;
-  const valorBruto = aportes - retiros + rend - comis;
-  const capitalNeto = aportes - retiros;
-  return {aportes, retiros, comis, rendPrecio, dividendos, rend, capitalNeto, valorBruto,
-    valor: Math.max(0, valorBruto), pct: capitalNeto > 0 ? rend/capitalNeto*100 : 0};
-}
+// Única fórmula del valor estimado (no es valor de mercado): ver totales en calculos.js.
+function totales(lista = records) { return Calc.totales(lista); }
 
 function updateKPIs() {
-  const {aportes, rend, comis, valor, pct} = totales();
+  const foto = fotoActual(), {aportes, comis} = foto.totales, m = foto.mercado;
   const nA = records.filter(r=>r.tipo==='aporte').length;
   document.getElementById('ki').textContent    = fmtU(aportes);
   document.getElementById('ki-sub').textContent = nA + ' depósito' + (nA!==1?'s':'');
   // Con un valor de mercado guardado se muestra la ganancia real; si no, el rendimiento contable.
-  const m = resumenMercado(), g = m ? m.gan : rend, gp = m ? m.pct : pct;
+  const g = foto.ganancia, gp = foto.gananciaPct;
   document.getElementById('kr-label').textContent = m ? 'Ganancia real' : 'Rendimiento';
   document.getElementById('kr').textContent    = (g>=0?'+':'')+fmtSignedU(g);
   document.getElementById('kr').className      = 'kpi-val '+(g>=0?'g':'r');
   document.getElementById('kr-pct').textContent = gp === null ? '—' : (gp>=0?'+':'')+gp.toFixed(2)+'%';
   document.getElementById('kv-label').textContent = m ? 'Valor de mercado' : 'Valor estimado';
-  document.getElementById('kv').textContent    = fmtU(m ? m.total : valor);
+  document.getElementById('kv').textContent    = fmtU(foto.valor);
   document.getElementById('kv-sub').textContent = m ? 'según Racional · ' + nombreMes(m.mes) : 'portafolio total';
   document.getElementById('kc').textContent    = fmtU(comis);
 }
@@ -1238,51 +1211,16 @@ function abrirMenu(abrir = true) {
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape') abrirMenu(false); });
 
-function calcEtfReal() {
-  // Estimación por costo remanente; no dispone de precios actuales de mercado.
-  const posicion = {}, acciones = {}, sinAcciones = {};
-  const { res } = calcCostoPromedio();
-  records.filter(r => (r.tipo === 'compra' || r.tipo === 'venta') && r.etf && Object.prototype.hasOwnProperty.call(ETF_TARGET,r.etf))
-    .forEach(r => {
-      if (r.acciones > 0) return;
-      sinAcciones[r.etf] = (sinAcciones[r.etf] || 0) + (r.tipo === 'compra' ? r.monto : -r.monto);
-    });
-  Object.keys(ETF_TARGET).forEach(etf => {
-    const costo = res[etf] && res[etf].acc > 0 ? res[etf].costo : 0;
-    posicion[etf] = Math.max(0,costo + (sinAcciones[etf] || 0));
-    acciones[etf] = res[etf] ? Math.max(0,res[etf].acc) : 0;
-  });
-  const totalCompras = Object.values(posicion).reduce((a,b)=>a+b,0);
-  const pcts = {};
-  Object.keys(ETF_TARGET).forEach(e => { pcts[e] = totalCompras > 0 ? posicion[e] / totalCompras * 100 : 0; });
-  return { pcts, compras: posicion, totalCompras, acciones };
-}
-
-function calcCostoPromedio() {
-  const res = {};
-  let sinAcc = 0;
-  records
-    .filter(r => (r.tipo === 'compra' || r.tipo === 'venta') && r.etf && Object.prototype.hasOwnProperty.call(ETF_TARGET,r.etf))
-    .sort((a, b) => parseFechaHora(a) - parseFechaHora(b))
-    .forEach(r => {
-      if (!r.acciones) { sinAcc++; return; }
-      const x = res[r.etf] || (res[r.etf] = { acc: 0, costo: 0 });
-      if (r.tipo === 'compra') { x.acc += r.acciones; x.costo += r.monto; }
-      else {
-        const prom = x.acc > 0 ? x.costo / x.acc : 0;
-        const q = Math.min(r.acciones, x.acc);
-        x.acc -= q; x.costo -= prom * q;
-      }
-    });
-  return { res, sinAcc };
-}
+// Costo promedio y asignación por costo remanente: ver calculos.js.
+function calcEtfReal() { return Calc.calcEtfReal(records); }
+function calcCostoPromedio() { return Calc.calcCostoPromedio(records); }
 
 function renderCostos() {
   const body = document.getElementById('costos-body');
   if (!body) return;
   const { res, sinAcc } = calcCostoPromedio();
   // Con un mes guardado, cada ETF compara su valor según Racional con lo pagado por las acciones que tiene.
-  const ultimo = valuaciones[valuaciones.length-1], mercado = ultimo && totalValuacion(ultimo) > 0 ? ultimo.valores : null;
+  const foto = fotoActual(), ultimo = foto.ultimaValuacion, mercado = foto.distribucion.valoresMercado;
   const etfs = Object.keys(ETF_TARGET).filter(e => (res[e] && res[e].acc > 0) || (mercado && mercado[e] > 0));
   const ganancia = (valor, costo) => {
     const g = valor - costo, color = g >= 0 ? 'var(--green)' : 'var(--red)';
@@ -1334,14 +1272,11 @@ function renderCostos() {
 
 function renderPortafolio() {
   const etfs = Object.keys(ETF_TARGET);
-  const costo = calcEtfReal(), acciones = costo.acciones;
   // Con un mes guardado, la distribución usa el valor de mercado de Racional (los mismos números que
-  // deciden la compra); sin él, se estima por el costo de las compras.
-  const ultimo = valuaciones[valuaciones.length-1], totalMercado = ultimo ? totalValuacion(ultimo) : 0;
-  const mercado = totalMercado > 0;
-  const pcts = mercado ? Object.fromEntries(etfs.map(e => [e, (ultimo.valores[e] || 0) / totalMercado * 100])) : costo.pcts;
-  const hayCompras = mercado || costo.totalCompras > 0;
-  const rec = mercado ? recomendarCompra(ultimo.valores) : null;
+  // deciden la compra); sin él, se estima por el costo de las compras. Lo decide fotoPortafolio.
+  const foto = fotoActual(), dist = foto.distribucion, ultimo = foto.ultimaValuacion;
+  const mercado = dist.porMercado, pcts = dist.pcts, hayCompras = dist.hayDatos, acciones = dist.acciones;
+  const rec = foto.recomendacion;
   document.getElementById('etf-base').textContent = mercado
     ? 'Distribución por valor de mercado de ' + nombreMes(ultimo.mes) + ', según Racional.'
     : hayCompras ? 'Distribución estimada por costo de compra. Guarda los valores del mes para verla a valor de mercado.' : '';
@@ -1392,62 +1327,12 @@ function renderPortafolio() {
   renderCostos();
 }
 
-// Último valor de mercado guardado (de Racional) y ganancia real sobre el capital neto; null si no hay.
-function resumenMercado() {
-  const ultimo = valuaciones[valuaciones.length-1];
-  if (!ultimo) return null;
-  const total = totalValuacion(ultimo), capital = totales().capitalNeto, gan = total - capital;
-  return {mes: ultimo.mes, fecha: ultimo.fecha, total, gan, pct: capital > 0 ? gan / capital * 100 : null};
-}
+// Valor de mercado y XIRR: ver resumenMercado y calcXIRR en calculos.js.
+function resumenMercado() { return Calc.resumenMercado(records, valuaciones); }
+function calcXIRR() { return Calc.calcXIRR(records, valuaciones); }
 
-// Con un valor de mercado guardado, el XIRR termina ese día con ese valor y solo cuenta los
-// depósitos y retiros hasta entonces. Sin él, usa el valor estimado al último movimiento.
-function calcXIRR() {
-  const m = resumenMercado(), flujos = [];
-  const [cy, cm, cd] = m ? m.fecha.split('-').map(Number) : [];
-  const corte = m ? new Date(cy, cm - 1, cd, 23, 59, 59) : null;
-  records.forEach(r => {
-    const t = parseFechaHora(r);
-    if (corte && t > corte) return;
-    if (r.tipo === 'aporte') flujos.push({ t, v: -r.monto });
-    else if (r.tipo === 'retiro') flujos.push({ t, v: r.monto });
-  });
-  if (!flujos.length) return null;
-  const valor = m ? m.total : totales().valor;
-  const fin = corte || new Date(Math.max(...records.map(r => parseFechaHora(r).getTime())));
-  if (isNaN(fin.getTime())) return null;
-  flujos.push({ t: fin, v: valor });
-  if (flujos.some(f => isNaN(f.t.getTime()))) return null;
-  const t0 = Math.min(...flujos.map(f => f.t.getTime()));
-  const dias = (fin.getTime() - t0) / 86400000;
-  if (dias < 30 || valor <= 0) return null;
-  const npv = r => flujos.reduce((s, f) => s + f.v / Math.pow(1 + r, (f.t.getTime() - t0) / 86400000 / 365), 0);
-  let lo = -0.99, hi = 10;
-  if (npv(lo) * npv(hi) > 0) return null;
-  for (let i = 0; i < 200; i++) {
-    const mid = (lo + hi) / 2;
-    if (npv(lo) * npv(mid) <= 0) hi = mid; else lo = mid;
-  }
-  return { rate: (lo + hi) / 2 * 100, dias: Math.round(dias), fin, mercado: m };
-}
-
-// Constancia: meses con al menos un depósito. La racha cuenta meses seguidos hacia atrás; el mes en
-// curso suma si ya tiene depósito y, si aún no llega (llega cerca del día 27), no la corta.
-function constancia(hoy = new Date()) {
-  const meses = new Set(records.filter(r => r.tipo === 'aporte').map(r => { const [, m, y] = r.fecha.split('/'); return y + '-' + m; }));
-  const clave = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0');
-  const actual = clave(hoy);
-  let racha = 0;
-  const d = new Date(hoy.getFullYear(), hoy.getMonth(), 1);
-  if (!meses.has(actual)) d.setMonth(d.getMonth() - 1);
-  while (meses.has(clave(d))) { racha++; d.setMonth(d.getMonth() - 1); }
-  const ultimos = [];
-  for (let i = 11; i >= 0; i--) { const x = new Date(hoy.getFullYear(), hoy.getMonth() - i, 1); ultimos.push({mes: clave(x), si: meses.has(clave(x))}); }
-  const primero = [...meses].sort()[0] || null;
-  let total = 0;
-  if (primero) { const [py, pm] = primero.split('-').map(Number); total = (hoy.getFullYear() - py) * 12 + hoy.getMonth() + 1 - pm + (meses.has(actual) ? 1 : 0); }
-  return {racha, ultimos, actual, conDeposito: meses.size, total, primero};
-}
+// Constancia de depósitos mes a mes: ver calculos.js.
+function constancia(hoy = new Date()) { return Calc.constancia(records, hoy); }
 function renderConstancia() {
   const cont = document.getElementById('const-meses'), nota = document.getElementById('const-nota');
   if (!records.some(r => r.tipo === 'aporte')) { cont.innerHTML = ''; nota.textContent = ''; return; }
@@ -1461,10 +1346,7 @@ function renderConstancia() {
 
 // Proyección de largo plazo: valor actual + aporte mensual, capitalizando mes a mes a tasas anuales fijas.
 const PROY_TASAS = [4, 6, 8], PROY_ANOS = [10, 25, 40], PROY_APORTE_CLP = 50000;
-function proyectar(inicial, mensual, tasaAnual, anos) {
-  const r = Math.pow(1 + tasaAnual / 100, 1 / 12) - 1, n = anos * 12, f = Math.pow(1 + r, n);
-  return inicial * f + (r ? mensual * (f - 1) / r : mensual * n);
-}
+const proyectar = Calc.proyectar;
 function renderProyeccion() {
   const tabla = document.getElementById('proy-tabla'), nota = document.getElementById('proy-nota');
   const clpInp = document.getElementById('proy-clp'), tcInp = document.getElementById('proy-tc');
@@ -1474,8 +1356,8 @@ function renderProyeccion() {
   const ultimo = records.filter(r => r.tipo === 'aporte' && r.tc > 0).sort((a,b) => parseFechaHora(a) - parseFechaHora(b)).at(-1);
   if (clpInp.value === '' && document.activeElement !== clpInp) clpInp.value = ultimo && ultimo.clp > 0 ? ultimo.clp : PROY_APORTE_CLP;
   if (tcInp.value === '' && document.activeElement !== tcInp) tcInp.value = ultimo ? Math.round(ultimo.tc) : 950;
-  const clp = Number(clpInp.value), tc = Number(tcInp.value), m = resumenMercado();
-  const base = m ? m.total : Math.max(0, totales().valor);
+  const foto = fotoActual(), clp = Number(clpInp.value), tc = Number(tcInp.value), m = foto.mercado;
+  const base = foto.valor;
   if (!(clp >= 0) || !(tc > 0)) {
     tabla.innerHTML = ''; nota.textContent = 'Ingresa un aporte en CLP y un tipo de cambio mayor que cero.'; return;
   }
@@ -1491,9 +1373,9 @@ function renderProyeccion() {
 }
 
 function renderRendimiento() {
-  const {aportes, dividendos, rend, retiros, comis, valor, pct} = totales();
+  const foto = fotoActual(), {aportes, dividendos, rend, retiros, comis, valor, pct} = foto.totales;
 
-  const xirr = calcXIRR(), m = resumenMercado();
+  const xirr = calcXIRR(), m = foto.mercado;
   const card = (x, cls) => `<div class="stat ${cls}"><div class="stat-label">${x.label}</div><div class="stat-val" style="color:${x.color}">${x.val}</div></div>`;
   const xirrCard = {label:'Rentab. anualizada', val: xirr ? (xirr.rate>=0?'+':'')+xirr.rate.toFixed(2)+'%' : '—', color: xirr ? (xirr.rate>=0?'var(--green)':'var(--red)') : 'var(--muted)'};
   // Con valor de mercado guardado, lo principal es el valor real y la ganancia real; lo contable pasa abajo.

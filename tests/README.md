@@ -6,6 +6,7 @@ npm test
 npm run test:security
 
 regression.test.cjs conserva cálculos/escape/validación anteriores.
+calculos.test.cjs prueba calculos.js directamente, sin navegador ni Firebase.
 account.test.cjs prueba la UI y AccountStore con servicios y DOM simulados.
 helpers.cjs contiene exclusivamente identidades, registros y almacenamiento ficticios.
 firestore-security.test.cjs usa el emulador demo, prueba reglas y transacciones con

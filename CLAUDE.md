@@ -7,8 +7,11 @@ Este repositorio es público: no escribas aquí (ni en issues, PRs o comentarios
 personales, montos reales, respaldos, tokens ni credenciales.
 
 ## Arquitectura
-- `index.html`: interfaz, CSS y cálculos (KPIs, tabla, gráficos, XIRR, costo promedio).
-  `totales()` es la única fuente de los totales; KPIs, gráficos y XIRR la usan
+- `index.html`: interfaz y CSS; solo dibuja. Pide los números a `calculos.js`
+- `calculos.js` (`RacionalCalculos`): funciones puras sin DOM ni Firebase (totales, costo promedio,
+  XIRR, `recomendarCompra`, constancia, proyección, `ETF_TARGET_INPUT`). `totales()` es la única
+  fuente de los totales y `fotoPortafolio()` decide en un solo lugar si se usa valor de mercado o
+  estimado; KPIs, tarjetas, gráficos y XIRR la usan. Se prueba directo en `tests/calculos.test.cjs`
 - `account-store.js`: persistencia en Firestore bajo `users/{uid}/portfolios/main` +
   subcolección `movements/{id}`. Escrituras en transacciones con `revision` y detección de
   conflictos; carga paginada de 500 en 500. Respaldo local en localStorage por proyecto y UID

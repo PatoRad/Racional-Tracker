@@ -17,7 +17,7 @@ test('la tarjeta usa el CLP y el TC del último depósito y el valor de mercado 
   assert.equal(Number(app.element('proy-clp').value), 50000);
   assert.equal(Number(app.element('proy-tc').value), 1000);
   let html = app.element('proy-tabla').innerHTML;
-  for (const t of ['10','25','40','Aportado','4% anual','6% anual','8% anual']) assert.ok(html.includes(t), t);
+  for (const t of ['10','25','40','Sin rentabilidad','4% anual','6% anual','8% anual']) assert.ok(html.includes(t), t);
   // 75 USD iniciales + 50 USD/mes por 10 años: el aportado es 6.075.
   assert.ok(html.includes('$6,075.00'));
   assert.match(app.element('proy-nota').textContent, /\(valor estimado\)/);

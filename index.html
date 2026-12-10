@@ -1496,14 +1496,14 @@ function renderProyeccion() {
     tabla.innerHTML = ''; nota.textContent = 'Ingresa un aporte en CLP y un tipo de cambio mayor que cero.'; return;
   }
   const mensual = clp / tc;
-  tabla.innerHTML = '<div style="overflow-x:auto"><table class="proy-tabla"><thead><tr><th>Años</th><th>Aportado</th>' +
+  tabla.innerHTML = '<div style="overflow-x:auto"><table class="proy-tabla"><thead><tr><th>Años</th><th title="Valor actual más los aportes, sin rentabilidad">Sin rentabilidad</th>' +
     PROY_TASAS.map(t => '<th>' + t + '% anual</th>').join('') + '</tr></thead><tbody>' +
     PROY_ANOS.map(a => '<tr><td>' + a + '</td><td>' + fmtU(base + mensual * 12 * a) + '</td>' +
       PROY_TASAS.map(t => '<td>' + fmtU(proyectar(base, mensual, t, a)) + '</td>').join('') + '</tr>').join('') +
     '</tbody></table></div>';
   nota.textContent = 'Parte de ' + fmtU(base) + (m ? ' (valor de mercado de ' + nombreMes(m.mes) + ')' : ' (valor estimado)') +
     ' y suma ' + fmtU(mensual) + ' al mes (' + clp.toLocaleString('es-CL') + ' CLP a ' + tc.toLocaleString('es-CL') + ' por dólar). ' +
-    'Supone rentabilidades anuales constantes, sin inflación ni cambios del tipo de cambio: es una referencia, no una predicción.';
+    '"Sin rentabilidad" es ese valor más los aportes, sin ganancias. Supone rentabilidades anuales constantes, sin inflación ni cambios del tipo de cambio: es una referencia, no una predicción.';
 }
 
 function renderRendimiento() {

@@ -105,6 +105,7 @@ async function loadApp(initialRecords=[],options={}) {
     Blob:class {constructor(parts){this.parts=parts;}},URL:{createObjectURL(blob){downloads.push(blob);return 'blob:synthetic';},revokeObjectURL(){}},
     setTimeout(){},alert:msg=>alerts.push(msg),confirm:msg=>{calls.confirmations.push(msg);return options.confirm!==false;}
   });
+  vm.runInContext(fs.readFileSync(path.join(root,'catalogo.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(root,'account-store.js'),'utf8'),context);
   vm.runInContext(source,context,{filename:'app.js',timeout:1000});
   await settle();

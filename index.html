@@ -11,6 +11,7 @@
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth-compat.js" integrity="sha384-4nmyawBuPA7UcE167bEqFiWjWvbYi/4+pPVJIglWre5cWJrdcMmq1BQJejMsZjFb" crossorigin="anonymous"></script>
 <script src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check-compat.js" integrity="sha384-B/AP4FGRp30uqxiGDJ1XO7TvHcPxaZEPR798W+ASc3xztnppTUQe2E0ThTTM2+FH" crossorigin="anonymous"></script>
 <script src="app-config.js"></script>
+<script src="catalogo.js"></script>
 <script src="account-store.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,500;8..60,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet"/>
 <style>
@@ -305,12 +306,7 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="card-title">Valores de mercado según Racional (USD)</div>
       <div class="val-form">
         <div class="field"><label for="v-mes">Mes</label><input type="month" id="v-mes" style="width:145px" data-cambio="cambiarMesValores"/></div>
-        <div class="field"><label for="v-VOO">VOO</label><input type="number" id="v-VOO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-VXUS">VXUS</label><input type="number" id="v-VXUS" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-VWO">VWO</label><input type="number" id="v-VWO" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-XLE">XLE</label><input type="number" id="v-XLE" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-GLDM">GLDM</label><input type="number" id="v-GLDM" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
-        <div class="field"><label for="v-VNQ">VNQ</label><input type="number" id="v-VNQ" min="0" step="0.01" placeholder="0.00" style="width:92px"/></div>
+        <div id="v-etfs" style="display:contents"></div>
         <button class="btn-add" id="v-guardar" data-accion="guardarValores">Guardar mes</button>
       </div>
       <div id="valores-resumen"></div>
@@ -375,12 +371,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
       <div class="field" id="f-etf-wrap" style="display:none">
         <label>Activo</label>
         <select id="f-etf" style="width:100px" data-cambio="autoNota">
-          <option value="VOO">VOO</option>
-          <option value="VXUS">VXUS</option>
-          <option value="VWO">VWO</option>
-          <option value="XLE">XLE</option>
-          <option value="GLDM">GLDM</option>
-          <option value="VNQ">VNQ</option>
           <option value="OTRO">Otro</option>
         </select>
       </div>
@@ -494,12 +484,6 @@ tr:hover td{background:rgba(255,255,255,.02)}
     <div class="field" id="m-etf-wrap" style="display:none">
       <label>Activo</label>
       <select id="m-etf" data-cambio="mostrarOtroModal">
-        <option value="VOO">VOO</option>
-        <option value="VXUS">VXUS</option>
-        <option value="VWO">VWO</option>
-        <option value="XLE">XLE</option>
-        <option value="GLDM">GLDM</option>
-        <option value="VNQ">VNQ</option>
         <option value="OTRO">Otro</option>
       </select>
     </div>

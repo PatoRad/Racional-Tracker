@@ -253,6 +253,15 @@ test('el gráfico de Rendimiento va mes a mes y suma el valor de mercado de cada
   assert.match(app.element('line-title').textContent, /valor de mercado en el tiempo/);
 });
 
+test('con todos los valores en 0 no dice que los ETF están en su objetivo', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  llenar(app, '2026-12', {VOO:0,VXUS:0,VWO:0,XLE:0,GLDM:0,VNQ:0});
+  await app.run('guardarValores()');
+  const html = app.element('valores-resumen').innerHTML;
+  assert.doesNotMatch(html, /están en su objetivo/);
+  assert.match(html, /Todos los valores de diciembre de 2026 son 0/);
+});
+
 test('la línea de capital del gráfico descuenta los retiros', async () => {
   const app = await loadApp([fixture({monto:1000}), fixture({tipo:'retiro', monto:300, desc:'Retiro sintético', fecha:'10/02/2026'})]);
   const configs = [];

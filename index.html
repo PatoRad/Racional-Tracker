@@ -808,7 +808,7 @@ function renderValores() {
     '</div>' +
     (rec ? '<div class="val-rec">Próximo aporte, entero a <b>' + rec.etf + '</b> · está en ' + rec.pct.toFixed(1) + '% (objetivo ' + ETF_TARGET[rec.etf].toFixed(1) + '%) y le faltan ' + fmtU(rec.brecha) + ' para llegar.' +
       '<div class="val-nota">Calculado con los valores de ' + nombreMes(ultimo.mes) + '. Si el mercado se movió mucho, actualízalos antes de comprar. Nunca sugiere vender.</div></div>'
-      : '<div class="val-rec">Todos los ETF están en su objetivo.</div>') +
+      : '<div class="val-rec">' + (total > 0 ? 'Todos los ETF están en su objetivo.' : 'Todos los valores de ' + nombreMes(ultimo.mes) + ' son 0: ingresa el "Valor Inversión" de cada ETF para calcular el próximo aporte.') + '</div>') +
     '<p class="val-nota">La ganancia real compara el valor de tus ETF con tus depósitos menos retiros registrados hasta la fecha de esos valores; no incluye saldo sin invertir.</p>';
   hist.innerHTML = valuaciones.slice().reverse().map(v => {
     const t = totalValuacion(v), g = t - capitalNetoAl(v);

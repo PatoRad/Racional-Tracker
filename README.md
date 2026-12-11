@@ -17,17 +17,17 @@ La sesión real, las reglas, App Check, el guardado y la recuperación del respa
 - Valor estimado a partir de movimientos, rendimiento y comisiones, no de precios de mercado.
 - Asignación objetivo para VOO, VXUS, VWO, XLE, GLDM y VNQ.
 - Asignación estimada por **costo histórico remanente** cuando existen unidades registradas; no representa la valoración de mercado.
-- Costo promedio, rendimiento simple y rentabilidad anualizada estimada (XIRR).
+- Costo promedio, rendimiento simple neto de comisiones y rentabilidad anualizada estimada (XIRR).
 - Registro mensual de valores de mercado por ETF (ingresados a mano desde Racional), con ganancia real e indicación del ETF más rezagado para el próximo aporte.
-- Importación/exportación JSON y exportación XLSX.
+- Importación/exportación JSON (incluye los valores mensuales, que al importar se restauran con confirmación) y exportación XLSX con hojas de movimientos y de valores mensuales.
 
 ## Arquitectura
 
-`index.html` contiene la interfaz y los cálculos. `catalogo.js` define los ETF (objetivo, nombre, color), los tipos de movimiento y qué movimiento es válido. `account-store.js` gestiona portafolios bajo `users/{uid}/portfolios/main` y movimientos individuales. Las escrituras son transacciones con revisión y comprobación de conflictos; la carga pagina de 500 en 500 y rechaza datos incompletos o que exceden el máximo. `app-config.js` contiene la configuración pública de App Check.
+`index.html` contiene la interfaz y `app.js` los cálculos y la lógica. `catalogo.js` define los ETF (objetivo, nombre, color), los tipos de movimiento y qué movimiento es válido. `account-store.js` gestiona portafolios bajo `users/{uid}/portfolios/main` y movimientos individuales. Las escrituras son transacciones con revisión y comprobación de conflictos; la carga pagina de 500 en 500 y rechaza datos incompletos o que exceden el máximo. `app-config.js` contiene la configuración pública de App Check.
 
 Los respaldos locales son versionados por proyecto y UID, con una generación anterior. La importación de otro propietario se rechaza; los respaldos antiguos requieren confirmación y validación. Se admiten hasta 400 cambios atómicos por operación, 10000 registros y archivos JSON de 2 MB. Las importaciones mayores necesitan un procedimiento de migración separado; no dividir un reemplazo en importaciones sucesivas.
 
-`index.html` declara una Content-Security-Policy en `<meta>` que solo permite los orígenes en uso (GitHub Pages, cdnjs, gstatic, Google/reCAPTCHA, APIs de Firebase y el `authDomain`), y los scripts de CDN llevan `integrity` (SRI). Agregar un origen nuevo exige actualizar la CSP y probar el inicio de sesión en el dominio publicado. Chart.js se usa para gráficos y SheetJS/XLSX para exportar Excel. Las páginas de diagnóstico se conservan para revisión, pero `_config.yml` las excluye del sitio GitHub Pages. La vista temporal de pruebas usa una lista de publicación independiente.
+`index.html` declara una Content-Security-Policy en `<meta>` que solo permite los orígenes en uso (GitHub Pages, cdnjs, gstatic, Google/reCAPTCHA, APIs de Firebase y el `authDomain`), y los scripts de CDN llevan `integrity` (SRI). `script-src` no permite `'unsafe-inline'`: la página no tiene código en línea ni manejadores `onclick=`; los controles declaran `data-accion`, `data-cambio` o `data-entrada` y un despachador en `app.js` llama a la función correspondiente. Agregar un origen nuevo exige actualizar la CSP y probar el inicio de sesión en el dominio publicado. Chart.js se usa para gráficos y SheetJS/XLSX para exportar Excel. Las páginas de diagnóstico se conservan para revisión, pero `_config.yml` las excluye del sitio GitHub Pages. La vista temporal de pruebas usa una lista de publicación independiente.
 
 **Importante:** este repositorio utiliza **Firebase Firestore, no Supabase**. La configuración pública de Firebase forma parte del código cliente; las reglas Firestore, el control de acceso y cualquier autenticación de producción deben auditarse por separado. Las claves de configuración web no sustituyen a las reglas de autorización.
 
@@ -66,7 +66,8 @@ La suite de cliente simula Firebase, el almacenamiento y el navegador. La suite 
 - El documento legado compartido permanece bloqueado; no se migra ni se consulta automáticamente. La autorización se basa en Firebase Auth y claims administrativos, no en roles que el usuario pueda escribir en documentos.
 - Las posiciones se aproximan por costo histórico; los activos «Otro» no están incluidos en la distribución objetivo.
 - Los respaldos en `localStorage` no están cifrados y no sustituyen una copia externa. Exporta JSON y consérvalo en un lugar confiable. No hay historial inmutable ni se ha configurado respaldo administrado/PITR o protección de eliminación de la base.
-- El XIRR utiliza la última fecha registrada como valoración terminal; hay que contrastarlo con datos representativos.
+- El XIRR termina en la fecha de los últimos valores de mercado guardados (sin pasar del fin de su mes) y solo cuenta los depósitos y retiros hasta entonces; sin valores guardados usa el valor estimado al último movimiento. La ganancia real usa el mismo corte. Hay que contrastarlo con datos representativos.
+- Los movimientos de tipo Rebalanceo se registran solo como referencia: no cambian totales, costos ni posiciones.
 - Dependencias de CDN, especialmente XLSX 0.18.5, requieren revisión y actualización.
 - Se comprobó un flujo real del propietario, pero no se declara auditoría exhaustiva de todos los dispositivos, cálculos o escenarios de producción. Los conflictos entre dos clientes se prueban en el emulador.
 - No compartas respaldos, tokens ni credenciales privadas en el repositorio o en reportes. Las claves públicas de configuración no sustituyen las reglas de seguridad.

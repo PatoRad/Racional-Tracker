@@ -103,6 +103,26 @@ test('el formulario parte en el mes en curso', async () => {
   assert.equal(app.element('v-VOO').value, '');
 });
 
+test('cambiar de mes con valores escritos sin guardar pide confirmación', async () => {
+  const app = await loadApp([fixture()], {confirm:false});
+  app.db.data.set(VAL+'2020-01', {fecha:new FakeTimestamp(new Date(Date.UTC(2020,0,31))), valores});
+  await app.run('cargarValuaciones(true)');
+  const actual = app.run('mesActual()');
+  app.element('v-VOO').value = '123';
+  app.run("cambiarMesValores('2020-01')");
+  assert.match(app.calls.confirmations.at(-1), /no están guardados/);
+  assert.equal(app.element('v-mes').value, actual);
+  assert.equal(app.element('v-VOO').value, '123');
+  // Sin cambios por guardar no pregunta: ver un mes guardado y volver.
+  app.element('v-VOO').value = '';
+  const antes = app.calls.confirmations.length;
+  app.run("editarValores('2020-01')");
+  assert.equal(app.element('v-VOO').value, 420);
+  app.run('cambiarMesValores(mesActual())');
+  assert.equal(app.calls.confirmations.length, antes);
+  assert.equal(app.element('v-mes').value, actual);
+});
+
 test('desde el día 27 pide actualizar los valores si son de antes del depósito', async () => {
   const app = await loadApp([fixture()]);
   const aviso = (y, m, d) => app.run('avisoValores(new Date(' + y + ',' + (m - 1) + ',' + d + '))');
@@ -118,6 +138,10 @@ test('desde el día 27 pide actualizar los valores si son de antes del depósito
   await app.run('cargarValuaciones(true)');
   assert.equal(aviso(2026, 12, 28), '');
   assert.match(aviso(2027, 1, 27), /del 27\/12\/2026/);
+  // Corregir un mes antiguo después del 27 no cuenta como actualizar el mes en curso.
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2027,0,28))), valores});
+  await app.run('cargarValuaciones(true)');
+  assert.match(aviso(2027, 1, 28), /<b>enero de 2027<\/b>[\s\S]*del 27\/12\/2026/);
 });
 
 test('eliminar un mes borra solo esa valuación tras confirmar', async () => {
@@ -180,6 +204,31 @@ test('XIRR usa el valor de mercado a su fecha e ignora depósitos posteriores', 
   assert.ok(x.rate > 9.9 && x.rate < 10.2, 'XIRR ' + x.rate);
   assert.ok(Math.abs(x.dias - 365) <= 1, "días " + x.dias);
   assert.match(app.element('xirr-nota').textContent, /valor de mercado de diciembre de 2026 \(\$1,100\.00/);
+  // Diciembre cargado tarde (el 20/01): el corte sigue siendo fin de diciembre, sin el depósito del 15/01.
+  app.db.data.set(VAL+'2026-12', {fecha:new FakeTimestamp(new Date(Date.UTC(2027,0,20))), valores:{VOO:1100}});
+  await app.run('cargarValuaciones(true)');
+  const tarde = plain(app.run('calcXIRR()'));
+  assert.ok(tarde.rate > 9.9 && tarde.rate < 10.2, 'XIRR ' + tarde.rate);
+});
+
+test('la ganancia real solo resta los depósitos hasta la fecha de los valores guardados', async () => {
+  // Valores guardados el 20/11; el depósito del 27/11 y el de enero no están en esos valores.
+  const app = await loadApp([fixture({monto:1000, fecha:'01/10/2026'}), fixture({monto:500, fecha:'27/11/2026'}),
+    fixture({monto:300, fecha:'27/01/2027'})]);
+  app.db.data.set(VAL+'2026-10', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,11,5))), valores:{VOO:1050}});
+  app.db.data.set(VAL+'2026-11', {fecha:new FakeTimestamp(new Date(Date.UTC(2026,10,20))), valores:{VOO:1100}});
+  await app.run('cargarValuaciones(true)');
+  const m = plain(app.run('resumenMercado()'));
+  assert.equal(m.gan, 100);
+  assert.equal(m.pct, 10);
+  assert.equal(app.element('kr').textContent, '+$100.00');
+  const resumen = app.element('valores-resumen').innerHTML;
+  assert.match(resumen, /Capital neto aportado<\/span><b>\$1,000\.00/);
+  assert.match(resumen, /\+\$100\.00 \(\+10\.0%\)/);
+  // Octubre se cargó tarde (en diciembre): su corte es el fin de octubre, sin el depósito de noviembre.
+  const hist = app.element('valores-historial').innerHTML;
+  assert.match(hist.split('val-row').find(f => f.includes('octubre')), /\+\$50\.00/);
+  assert.match(hist.split('val-row').find(f => f.includes('noviembre')), /\+\$100\.00/);
 });
 
 test('Portafolio muestra la distribución por valor de mercado y marca el próximo aporte', async () => {
@@ -224,6 +273,26 @@ test('el gráfico de Rendimiento va mes a mes y suma el valor de mercado de cada
   assert.match(app.element('line-title').textContent, /valor de mercado en el tiempo/);
 });
 
+test('con todos los valores en 0 no dice que los ETF están en su objetivo', async () => {
+  const app = await loadApp([fixture({monto:1000})]);
+  llenar(app, '2026-12', {VOO:0,VXUS:0,VWO:0,XLE:0,GLDM:0,VNQ:0});
+  await app.run('guardarValores()');
+  const html = app.element('valores-resumen').innerHTML;
+  assert.doesNotMatch(html, /están en su objetivo/);
+  assert.match(html, /Todos los valores de diciembre de 2026 son 0/);
+});
+
+test('la línea de capital del gráfico descuenta los retiros', async () => {
+  const app = await loadApp([fixture({monto:1000}), fixture({tipo:'retiro', monto:300, desc:'Retiro sintético', fecha:'10/02/2026'})]);
+  const configs = [];
+  app.context.Chart = class { constructor(el, cfg) { configs.push(cfg); } destroy() {} };
+  app.run('renderRendimiento()');
+  const line = configs.filter(c => c.type === 'line').at(-1);
+  assert.match(line.data.datasets[0].label, /Capital neto/);
+  assert.deepEqual(plain(line.data.datasets[0].data), [1000, 700]);
+  assert.deepEqual(plain(line.data.datasets[1].data), [1000, 700]);
+});
+
 test('la tabla de costos muestra valor y ganancia por ETF con el último mes guardado', async () => {
   const app = await loadApp([
     fixture({monto:1000}),
@@ -244,10 +313,41 @@ test('la tabla de costos muestra valor y ganancia por ETF con el último mes gua
   // Un ETF con valor pero sin compras con acciones muestra su valor sin inventar ganancia.
   assert.match(fila('VNQ'), /\$25\.00<\/td><td class="right mono dim">—/);
   assert.equal(fila('VWO'), undefined);
-  // Total: costo 600, valor 655.
-  assert.match(fila('Total'), /\$600\.00.*\$655\.00.*\+\$55\.00/);
+  // Total: solo ETF con costo conocido (VOO y VXUS): costo 600, valor 630. VNQ no suma ganancia inventada.
+  assert.match(fila('Total'), /\$600\.00.*\$630\.00.*\+\$30\.00/);
+  assert.match(html, /El total no incluye VNQ porque no tiene acciones registradas/);
   assert.match(html, /Valor según Racional en diciembre de 2026/);
   assert.match(html, /Solo cuenta las acciones que tienes hoy; la ganancia real de arriba también incluye lo ganado en ventas pasadas y los dividendos/);
+});
+
+test('importar un respaldo restaura también los valores mensuales, con confirmación', async () => {
+  // Exportar desde una cuenta con un mes guardado.
+  const origen = await loadApp([fixture({monto:1000})]);
+  llenar(origen, '2026-11', valores);
+  await origen.run('guardarValores()');
+  origen.run('exportarJSON()');
+  const archivo = origen.downloads.filter(d => d.parts).at(-1).parts[0];
+  // Importar en la misma cuenta, con la nube vacía de valores.
+  const app = await loadApp([fixture({monto:5})]);
+  app.context.upload = {contents: archivo};
+  app.run("importarJSON({target:{files:[upload],value:'r.json'}})");
+  await settle(); await settle();
+  assert.match(app.calls.confirmations.at(-1), /trae 1 mes\(es\) de valores de mercado/);
+  const doc = app.db.data.get(VAL+'2026-11');
+  assert.deepEqual(plain(doc.valores), valores);
+  assert.equal(app.run('valuaciones.length'), 1);
+  assert.equal(app.run('records[0].monto'), 1000);
+});
+
+test('valores mensuales inválidos en el respaldo no se restauran y los movimientos sí', async () => {
+  const app = await loadApp([fixture({monto:5})]);
+  const malo = {version:2, ownerUid:'user-a', records:[fixture({monto:7})], valuaciones:[{mes:'1999-12', fecha:'1999-12-01', valores}]};
+  app.context.upload = {contents: JSON.stringify(malo)};
+  app.run("importarJSON({target:{files:[upload],value:'r.json'}})");
+  await settle(); await settle();
+  assert.match(app.alerts.at(-1), /no son válidos y no se restauraron/);
+  assert.equal([...app.db.data.keys()].some(k => k.includes('/valuaciones/')), false);
+  assert.equal(app.run('records[0].monto'), 7);
 });
 
 // Retiene la próxima lectura de valuaciones con los datos de ese momento hasta llamar a soltar().

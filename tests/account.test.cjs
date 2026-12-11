@@ -401,6 +401,17 @@ test('editar un depósito conserva su CLP y TC',async()=>{
   assert.equal(await app.run('colaGuardado'),true);
   assert.equal(app.run('records[0].clp'),25000);assert.equal(app.run('records[0].tc'),950);
 });
+test('editar con monto negativo guarda el valor absoluto, salvo en rendimiento',async()=>{
+  const app=await loadApp([fixture({monto:100}),fixture({tipo:'rendimiento',monto:5,desc:'Ajuste sintético',fecha:'02/01/2026'})]);
+  app.run('openEdit(0)');app.element('m-monto').value='-120';app.run('saveEdit()');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[0].monto'),120);
+  app.run('openEdit(1)');app.element('m-monto').value='-7';app.run('saveEdit()');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[1].monto'),-7);
+  app.run('openEdit(0)');app.element('m-monto').value='';app.run('saveEdit()');
+  assert.match(app.alerts.at(-1),/monto válido/);assert.equal(app.run('records[0].monto'),120);
+});
 test('la confirmación de borrado describe el movimiento y cancelar no borra',async()=>{
   const app=await loadApp([fixture({desc:'Depósito de prueba',monto:26.5})],{confirm:false});
   app.run('eliminar(0)');
@@ -416,6 +427,21 @@ test('Excel incluye hora, activo y acciones',async()=>{
   const [header,row]=sheets[0];
   assert.deepEqual(JSON.parse(JSON.stringify(header)),['Fecha','Hora','Tipo','Nota','Activo','Monto (USD)','Acciones','CLP','TC']);
   assert.deepEqual(JSON.parse(JSON.stringify(row)),['01/01/2026','10:30','Compra','Compra VOO','VOO',26,0.05,'','']);
+});
+test('Excel agrega una hoja con los valores mensuales y su ganancia real',async()=>{
+  const app=await loadApp([fixture({monto:1000}),fixture({monto:500,fecha:'27/11/2026'})]);
+  app.run("valuaciones=[{mes:'2026-11',fecha:'2026-11-20',valores:{VOO:1000,VXUS:100.5,VWO:0,XLE:0,GLDM:0,VNQ:0}}]");
+  const hojas=[];
+  app.context.window.XLSX={utils:{book_new:()=>({}),aoa_to_sheet:rows=>rows,book_append_sheet(wb,rows,nombre){hojas.push([nombre,rows]);}},writeFile(){}};
+  await app.run('exportarExcel()');
+  assert.deepEqual(hojas.map(h=>h[0]),['Movimientos','Valores mensuales']);
+  const [header,fila]=JSON.parse(JSON.stringify(hojas[1][1]));
+  assert.deepEqual(header,['Mes','Guardado','VOO','VXUS','VWO','XLE','GLDM','VNQ','Total (USD)','Capital neto (USD)','Ganancia (USD)']);
+  // El depósito del 27/11 es posterior a los valores (20/11): no se resta.
+  assert.deepEqual(fila,['2026-11','2026-11-20',1000,100.5,0,0,0,0,1100.5,1000,100.5]);
+  // Sin valores guardados no se agrega la hoja.
+  hojas.length=0;app.run('valuaciones=[]');await app.run('exportarExcel()');
+  assert.deepEqual(hojas.map(h=>h[0]),['Movimientos']);
 });
 test('SheetJS no se carga al abrir: se descarga con SRI recién al exportar Excel',async()=>{
   const html=require('node:fs').readFileSync(require('node:path').join(__dirname,'..','index.html'),'utf8');
@@ -450,6 +476,17 @@ test('la meta se guarda por cuenta y vuelve al iniciar sesión otra vez',async()
   app.element('meta-inp').value='';app.run('guardarMeta()');
   await app.changeUser(user('user-b'));await app.changeUser(user('user-a'));
   assert.equal(app.element('meta-inp').value,'');
+  // Una meta inválida no se guarda.
+  app.element('meta-inp').value='-10';app.run('guardarMeta()');
+  assert.equal([...app.storage.keys()].some(k=>k.endsWith(':meta')),false);
+});
+test('escribir la meta actualiza la barra sin redibujar los gráficos',async()=>{
+  const app=await loadApp([fixture({monto:1000})]);
+  let charts=0;app.context.Chart=class{constructor(){charts++;}destroy(){}};
+  app.element('meta-inp').value='4000';app.run('guardarMeta()');
+  assert.equal(charts,0);
+  assert.equal(app.element('prog-pct').textContent,'25%');
+  assert.equal(app.element('prog-wrap').style.display,'block');
 });
 test('guardar relee los movimientos una sola vez y queda sincronizado con la nube',async()=>{
   const app=await loadApp([fixture()]);
@@ -469,4 +506,47 @@ test('guardar relee los movimientos una sola vez y queda sincronizado con la nub
   await app.snapshot([fixture({monto:175})]);
   assert.equal(app.db.queries,2);
   assert.equal(app.run('records[0].monto'),175);
+});
+test('Enter con el foco en Cancelar no guarda la edición; en un campo sí',async()=>{
+  const app=await loadApp([fixture({desc:'Depósito original'})]);
+  app.run('openEdit(0)');app.element('m-desc').value='Cambio no deseado';
+  app.element('overlay').classList.contains=c=>c==='on';
+  app.context.document.activeElement={id:'',tagName:'BUTTON'};
+  app.run('teclaGlobal({key:"Enter"})');
+  assert.equal(app.run('records[0].desc'),'Depósito original');
+  assert.equal(app.run('editIdx'),0,'el modal sigue abierto para que el botón haga lo suyo');
+  app.context.document.activeElement={id:'m-desc',tagName:'INPUT'};
+  app.run('teclaGlobal({key:"Enter"})');
+  assert.equal(await app.run('colaGuardado'),true);
+  assert.equal(app.run('records[0].desc'),'Cambio no deseado');
+});
+test('tras agregar una compra la nota automática queda lista para la siguiente',async()=>{
+  const app=await loadApp([fixture()]);
+  app.element('f-tipo').value='compra';app.element('f-etf').value='VXUS';app.run('toggleClpFields()');
+  assert.equal(app.element('f-desc').value,'Compra VXUS');
+  app.element('f-monto').value='25';app.run('agregar()');
+  assert.equal(app.run('records.at(-1).desc'),'Compra VXUS');
+  assert.equal(app.element('f-desc').value,'Compra VXUS');
+  assert.equal(app.element('f-monto').value,'');
+  // En un depósito la nota sigue quedando vacía para escribir la siguiente.
+  app.element('f-tipo').value='aporte';app.run('toggleClpFields()');
+  app.element('f-desc').value='Depósito sintético';app.element('f-monto').value='10';app.run('agregar()');
+  assert.equal(app.element('f-desc').value,'');
+});
+test('agregar o editar con fecha futura pide confirmación y cancelar no guarda',async()=>{
+  const app=await loadApp([fixture()],{confirm:false});
+  const futura=(()=>{const d=new Date();d.setFullYear(d.getFullYear()+1);return d.toISOString().slice(0,10);})();
+  app.element('f-tipo').value='aporte';app.element('f-desc').value='Depósito sintético';app.element('f-monto').value='10';
+  app.element('f-fecha').value=futura;app.run('agregar()');
+  assert.match(app.calls.confirmations.at(-1),/posterior a hoy/);
+  assert.equal(app.run('records.length'),1);
+  // Hoy no pregunta.
+  const antes=app.calls.confirmations.length;
+  app.element('f-fecha').value='';app.element('f-desc').value='Depósito de hoy';app.element('f-monto').value='10';app.run('agregar()');
+  assert.equal(app.calls.confirmations.length,antes);
+  assert.equal(app.run('records.length'),2);
+  // Editar cambiando a fecha futura también pregunta; editar sin tocar la fecha no.
+  app.run('openEdit(0)');app.element('m-fecha').value=futura;app.run('saveEdit()');
+  assert.match(app.calls.confirmations.at(-1),/posterior a hoy/);
+  assert.equal(app.run('records[0].fecha'),'01/01/2026');
 });

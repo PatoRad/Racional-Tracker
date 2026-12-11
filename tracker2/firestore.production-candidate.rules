@@ -1,5 +1,4 @@
-// CANDIDATO NO DESPLEGADO. Prueba ambas áreas antes de aplicar reglas en producción.
-// Prototipo NO desplegado. Revisar y probar antes de adopción.
+// Reglas vigentes en producción. Todo cambio se prueba en el emulador y se despliega con autorización.
 // Modelo: users/{uid}/portfolios/main {schemaVersion:2, revision:int >=1}.
 // movements/{id}: tipo enum, monto number +/-1e12 (positivo salvo rendimiento),
 // desc string 1..500, fecha timestamp 1900..2200, hora HH:mm o vacía,
@@ -7,6 +6,9 @@
 // trackerAccess es un custom claim emitido solo por administración; no por documentos.
 // No se almacenan roles ni UID proporcionados por el cliente.
 // Toda escritura de movimientos requiere avanzar la revisión en la misma operación.
+// valuaciones/{AAAA-MM}: {fecha timestamp, valores map ETF -> USD 0..1e12}; valores de mercado
+// mensuales copiados de Racional. Independientes de los movimientos: no avanzan la revisión.
+// financeV2/state {schemaVersion:1, revision} con accounts, transactions y settings/main {json}.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -82,6 +84,7 @@ service cloud.firestore {
         allow delete: if portfolioId == 'main' && isOwner(uid);
       }
     }
+    // Finanzas personales: users/{uid}/financeV2.
     function owner(uid) {
       return request.auth != null && request.auth.uid == uid &&
         request.auth.token.email_verified == true &&

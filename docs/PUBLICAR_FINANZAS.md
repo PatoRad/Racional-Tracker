@@ -6,17 +6,17 @@ Nada de esto se ha ejecutado. Cada paso que toca GitHub o Firebase necesita la a
 - Menú de la app: enlace "Finanzas personales" a `tracker2/finanzas.html`.
 - `_config.yml`: se publica `tracker2/`, salvo pruebas, demo y reglas.
 - Reglas de Firestore: las de inversiones quedan iguales y se agrega `users/{uid}/financeV2`
-  (cuentas, movimientos y ajustes). Archivo: `tracker2/firestore.production-candidate.rules`.
+  (cuentas, movimientos y ajustes). Archivo a publicar: `firestore.rules` (la copia en `tracker2/` es igual).
 
 ## Antes
 1. En la app actual: menú, "Exportar JSON". Guardar ese archivo fuera del repositorio.
 2. En Firebase, Firestore, Reglas: copiar las reglas publicadas a un archivo y compararlas con
-   `firestore.rules`. Si difieren, detenerse y revisar.
+   `firestore.rules` de `main`. Si difieren, detenerse y revisar.
 3. Revisar que ningún PR unido después haya cambiado `firestore.rules` (la prueba
    `finance-rules-drift` falla si ocurre).
 
 ## Publicar, en este orden
-1. Publicar las reglas candidatas en Firebase. La app actual debe seguir cargando y guardando.
+1. Publicar `firestore.rules` en Firebase. La app actual debe seguir cargando y guardando.
 2. Subir la rama y abrir un PR; esperar las pruebas.
 3. El dueño une el PR. GitHub Pages publica.
 

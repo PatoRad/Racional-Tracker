@@ -3,7 +3,7 @@
   'use strict';
   const app = window.Tracker2App;
   if (!app) return;
-  const Core = window.FinanceCore, Cartola = window.CartolaSantander;
+  const Core = window.FinanceCore, Cartola = window.CartolaSantander, Clasificar = window.Clasificar;
   const $ = id => document.getElementById(id);
   let pendiente = null;
 
@@ -31,7 +31,11 @@
     return { account, accounts: Core.addAccount(accounts, app.read().transactions, account) };
   }
 
-  function fila(tx) {
+  const valor = e => e.destino ? 't:' + e.destino : 'c:' + e.category;
+  const eleccion = v => v.startsWith('t:') ? { destino: v.slice(2) } : { category: v.slice(2) };
+
+  function fila(item) {
+    const tx = item.tx;
     const row = document.createElement('div');
     row.className = 'list-row';
     const main = document.createElement('div');
@@ -46,8 +50,20 @@
     amount.textContent = (tx.type === 'expense' ? '−' : '+') + Core.formatMinor(tx.amount);
     const select = document.createElement('select');
     select.setAttribute('aria-label', 'Categoría de ' + tx.note);
-    for (const c of Core.CATEGORY[tx.type]) select.add(new Option(c, c, false, c === tx.category));
-    select.addEventListener('change', () => { tx.category = select.value; });
+    for (const c of Core.CATEGORY[tx.type]) select.add(new Option(c, 'c:' + c));
+    for (const n of Object.keys(Clasificar.PROPIAS)) {
+      select.add(new Option((tx.type === 'expense' ? 'Traspaso a ' : 'Traspaso desde ') + n, 't:' + n));
+    }
+    select.value = valor(item.eleccion);
+    item.select = select;
+    // Una corrección se aplica a todas las filas iguales, y queda recordada al importar.
+    select.addEventListener('change', () => {
+      for (const otra of pendiente.items) {
+        if (otra.tx.type !== tx.type || Clasificar.clave(otra.tx.note) !== Clasificar.clave(tx.note)) continue;
+        otra.eleccion = eleccion(select.value);
+        otra.select.value = select.value;
+      }
+    });
     row.append(main, amount, select);
     return row;
   }
@@ -69,8 +85,9 @@
       $('import-summary').textContent =
         `${cartola.desde} a ${cartola.hasta}: entradas ${Core.formatMinor(cartola.entradas)}, salidas ${Core.formatMinor(cartola.salidas)}. ` +
         `Cuadra con el banco. ${nuevos.length} movimientos nuevos y ${repetidos} ya importados.`;
-      $('import-preview').append(...nuevos.map(fila));
-      pendiente = { accounts, nuevos, mes: cartola.hasta.slice(0, 7) };
+      const items = nuevos.map(tx => ({ tx, eleccion: Clasificar.sugerir(tx, accounts, app.read().transactions) }));
+      pendiente = { accounts, items, cuentaId: account.id, mes: cartola.hasta.slice(0, 7) };
+      $('import-preview').append(...items.map(fila));
       $('import-confirm').disabled = nuevos.length === 0;
     } catch (e) {
       $('import-summary').textContent = '';
@@ -87,8 +104,16 @@
     if (!pendiente) return;
     $('import-confirm').disabled = true;
     try {
-      const { accounts, nuevos, mes } = pendiente;
-      const transactions = app.read().transactions.concat(nuevos);
+      const { items, cuentaId, mes } = pendiente;
+      let { accounts } = pendiente;
+      const previos = app.read().transactions;
+      const nuevos = items.map(({ tx, eleccion }) => {
+        if (!eleccion.destino) return Clasificar.aplicar(tx, cuentaId, eleccion, null);
+        const destino = Clasificar.asegurarCuenta(Core, accounts, previos, eleccion.destino);
+        accounts = destino.accounts;
+        return Clasificar.aplicar(tx, cuentaId, eleccion, destino.id);
+      });
+      const transactions = previos.concat(nuevos);
       Core.validateLedger(accounts, transactions);
       app.setMonth(mes);
       await app.save(accounts, transactions);

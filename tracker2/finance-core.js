@@ -21,7 +21,7 @@
   }
   const CATEGORY = {
     income: ['Sueldo','Trabajo independiente','Reembolso','Otros ingresos'],
-    expense: ['Alimentación','Transporte','Servicios','Vivienda','Salud','Educación','Entretenimiento','Compras','Otros gastos'],
+    expense: ['Alimentación','Transporte','Servicios','Vivienda','Salud','Educación','Entretenimiento','Compras','Delivery','Botillería y tabaco','Efectivo','Otros gastos'],
     yield: ['Intereses','Otros rendimientos']
   };
   function invariant(condition, message) { if (!condition) throw new Error(message); }

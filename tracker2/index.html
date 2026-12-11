@@ -15,7 +15,10 @@
 <script defer src="app.js"></script>
 <script defer src="cartola-santander.js"></script>
 <script type="module" src="cartola-pdf.mjs"></script>
+<script defer src="clasificar.js"></script>
 <script defer src="cartola-ui.js"></script>
+<script defer src="pagos-fijos.js"></script>
+<script defer src="pagos-fijos-ui.js"></script>
 </head>
 <body>
 <div class="app-shell">
@@ -39,7 +42,7 @@
     <div class="drawer-bottom"><button data-page="configuracion" class="nav-entry"><span aria-hidden="true">⚙</span> Configuración</button><p>Versión experimental · Sin conexión a Firebase ni bancos</p></div>
   </aside>
   <main class="main-content" id="main" tabindex="-1">
-    <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="import-open" type="button" class="btn btn-secondary">Importar cartola</button><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
+    <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="fijos-open" type="button" class="btn btn-secondary">Pagos fijos</button><button id="import-open"type="button" class="btn btn-secondary">Importar cartola</button><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
     <div id="banner" class="banner">Vista experimental: todos los montos son ficticios. Puedes exportar un respaldo JSON desde Configuración; no hay conexión con datos reales.</div>
     <div id="page-content" aria-live="polite"></div>
     <footer class="site-footer">Racional Tracker 2.0 · Prototipo aislado sin conexión a datos reales · CLP / USD</footer>
@@ -77,6 +80,13 @@
  <p class="helper" id="import-summary" role="status"></p><p class="error-msg" id="import-error" role="alert" hidden></p>
  <div class="list" id="import-preview"></div>
  <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="button" id="import-confirm" disabled>Importar</button></div>
+</dialog>
+<dialog id="fijos-dialog" class="modal">
+ <div class="modal-header"><div><span class="eyebrow">CADA MES</span><h2>Pagos fijos</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <p class="muted">Esta lista se guarda solo en este navegador. Un pago se marca solo si su texto aparece en los movimientos del mes.</p>
+ <p class="helper" id="fijos-summary" role="status"></p>
+ <div class="list" id="fijos-list"></div>
+ <form id="fijos-form" novalidate><div class="fields"><label>Nombre<input type="text" id="fijo-nombre" maxlength="60" placeholder="Ej. Internet"></label><label>Monto en pesos<input type="text" id="fijo-monto" inputmode="numeric" placeholder="Ej. 10000"></label><label class="span-2">Texto en la cartola (opcional)<input type="text" id="fijo-texto" maxlength="60" placeholder="Ej. nombre del comercio"></label></div><p class="error-msg" id="fijos-error" role="alert" hidden></p><div class="modal-actions"><button class="btn btn-primary" type="submit">Agregar pago</button></div></form>
 </dialog>
 <input type="file" id="backup-file" accept="application/json,.json" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

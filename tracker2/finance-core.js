@@ -134,6 +134,11 @@
       return {month:key,...periodSummary(accounts,transactions,key)};
     });
   }
+  // Al editar, un movimiento importado conserva su referencia: sin ella, reimportar lo duplicaría.
+  function keepOrigin(original,edited) {
+    if(!original || (original.source!=='bank_import' && original.source!=='bank_api')) return edited;
+    return {...edited,source:original.source,provider:original.provider,externalId:original.externalId};
+  }
   function addTransaction(accounts,transactions,tx) {
     validateLedger(accounts,transactions); validateTransaction(tx,accounts);
     invariant(!transactions.some(t=>t.id===tx.id),'Movimiento duplicado');
@@ -184,5 +189,5 @@
     validateLedger(accounts,transactions);
     return {accounts,transactions};
   }
-  return Object.freeze({TYPES,ACCOUNT_TYPES,CURRENCIES,CATEGORY,formatMinor,parseMinor,validateAccount,validateTransaction,validateLedger,calculateBalances,periodSummary,overview,monthSeries,addAccount,addTransaction,updateTransaction,deleteTransaction,exportTransactionsCSV,demoData});
+  return Object.freeze({TYPES,ACCOUNT_TYPES,CURRENCIES,CATEGORY,formatMinor,parseMinor,validateAccount,validateTransaction,validateLedger,calculateBalances,periodSummary,overview,monthSeries,addAccount,addTransaction,keepOrigin,updateTransaction,deleteTransaction,exportTransactionsCSV,demoData});
 });

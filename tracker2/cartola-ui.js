@@ -23,14 +23,6 @@
     $('import-error').hidden = false;
   }
 
-  // Cuenta "Santander" existente, o una nueva que parte con el saldo inicial de la cartola.
-  function cuentaDestino(cartola, accounts) {
-    const existente = accounts.find(a => a.name === 'Santander' && a.currency === 'CLP');
-    if (existente) return { account: existente, accounts };
-    const account = { id: 'santander', name: 'Santander', type: 'checking', currency: 'CLP', openingBalance: Math.max(0, cartola.saldoInicial) };
-    return { account, accounts: Core.addAccount(accounts, app.read().transactions, account) };
-  }
-
   const valor = e => e.destino ? 't:' + e.destino : 'c:' + e.category;
   const eleccion = v => v.startsWith('t:') ? { destino: v.slice(2) } : { category: v.slice(2) };
 
@@ -79,12 +71,18 @@
     try {
       if (!window.CartolaPdf) throw new Error('El lector de PDF aún no carga; intenta de nuevo');
       const cartola = Cartola.parse(await window.CartolaPdf.leer(file, password || undefined));
-      const { account, accounts } = cuentaDestino(cartola, app.read().accounts);
+      const { account, accounts } = Cartola.cuentaDestino(Core, cartola, app.read().accounts, app.read().transactions);
       const nuevos = Cartola.toTransactions(cartola, account.id, app.read().transactions, newId);
       const repetidos = cartola.movimientos.length - nuevos.length;
       $('import-summary').textContent =
         `${cartola.desde} a ${cartola.hasta}: entradas ${Core.formatMinor(cartola.entradas)}, salidas ${Core.formatMinor(cartola.salidas)}. ` +
         `Cuadra con el banco. ${nuevos.length} movimientos nuevos y ${repetidos} ya importados.`;
+      // Si faltan cartolas intermedias o hay movimientos a mano, el saldo de la app diferirá.
+      const todos = app.read().transactions.concat(nuevos).filter(t => t.date <= cartola.hasta);
+      const saldo = Core.calculateBalances(accounts, todos)[account.id];
+      if (saldo !== cartola.saldoFinal) {
+        $('import-summary').textContent += ` Ojo: la app quedaría con ${saldo < 0 ? '−' : ''}${Core.formatMinor(Math.abs(saldo))} y el banco indica ${Core.formatMinor(cartola.saldoFinal)} al ${cartola.hasta}.`;
+      }
       const items = nuevos.map(tx => ({ tx, eleccion: Clasificar.sugerir(tx, accounts, app.read().transactions) }));
       pendiente = { accounts, items, cuentaId: account.id, mes: cartola.hasta.slice(0, 7) };
       $('import-preview').append(...items.map(fila));

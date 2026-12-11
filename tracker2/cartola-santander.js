@@ -89,7 +89,7 @@
         const date = fechaIso(l.items[0].str.trim().slice(0, 5), desde, hasta);
         // La primera palabra es la sucursal; no aporta a la descripción.
         const glosa = descripcion.join(' ').replace(/\s+/g, ' ')
-          .replace(/^.*?(?=Compra |\d{10} Transf|\*\/Giro|Traspaso |COM\.|RECUP )/, '').slice(0, 120);
+          .replace(/^.*?(?=Compra |\d{10} Transf|\*\/Giro|Traspaso |COM\.|RECUP )/, '').slice(0, 100);
         const direccion = cargo ? 'out' : 'in';
         const amount = cargo || abono;
         // Dos compras idénticas el mismo día son válidas: se numeran.
@@ -119,5 +119,20 @@
     }));
   }
 
-  return Object.freeze({ parse, toTransactions });
+  // Cuenta "Santander" para la cartola. El saldo inicial se toma de la cartola más antigua importada.
+  function cuentaDestino(Core, cartola, accounts, transactions) {
+    const inicial = Math.max(0, cartola.saldoInicial);
+    const existente = accounts.find(a => a.name === 'Santander' && a.currency === 'CLP');
+    if (!existente) {
+      const account = { id: 'santander', name: 'Santander', type: 'checking', currency: 'CLP', openingBalance: inicial };
+      return { account, accounts: Core.addAccount(accounts, transactions, account) };
+    }
+    const suyos = transactions.filter(t => [t.accountId, t.fromId, t.toId].includes(existente.id));
+    const anterior = suyos.every(t => t.source === 'bank_import' && t.date >= cartola.hasta);
+    if (!anterior) return { account: existente, accounts };
+    const account = { ...existente, openingBalance: inicial };
+    return { account, accounts: accounts.map(a => a.id === account.id ? account : a) };
+  }
+
+  return Object.freeze({ parse, toTransactions, cuentaDestino });
 });

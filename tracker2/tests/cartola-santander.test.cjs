@@ -51,3 +51,21 @@ test('importar dos veces no duplica y el libro queda válido', () => {
   assert.equal(Core.calculateBalances(cuentas, primera).santander, r.saldoFinal);
   assert.equal(Cartola.toTransactions(r, 'santander', primera, id).length, 0);
 });
+
+test('editar un movimiento importado no permite que se duplique al reimportar', () => {
+  const r = Cartola.parse([pagina({ filas })]);
+  let n = 0;
+  const [original, ...resto] = Cartola.toTransactions(r, 'santander', [], () => 'mov-' + (++n));
+  const editado = Core.keepOrigin(original, { id: original.id, type: 'expense', amount: original.amount,
+    date: original.date, note: 'Otra glosa', category: 'Compras', accountId: 'santander', source: 'manual' });
+  assert.equal(Cartola.toTransactions(r, 'santander', [editado, ...resto], () => 'x').length, 0);
+});
+
+test('una cartola anterior corrige el saldo inicial; una posterior no lo toca', () => {
+  const r = Cartola.parse([pagina({ filas })]);
+  const cuenta = { id: 'santander', name: 'Santander', type: 'checking', currency: 'CLP', openingBalance: 99 };
+  const mov = date => [{ id: 'mov-9', date, amount: 1, accountId: 'santander', type: 'expense', category: 'Compras',
+    note: 'x', source: 'bank_import', provider: 'santander', externalId: 'z' }];
+  assert.equal(Cartola.cuentaDestino(Core, r, [cuenta], mov('2027-02-10')).account.openingBalance, 10000);
+  assert.equal(Cartola.cuentaDestino(Core, r, [cuenta], mov('2026-12-01')).account.openingBalance, 99);
+});

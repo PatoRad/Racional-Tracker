@@ -28,16 +28,24 @@
   }
   const esSalida = (t, cuentaId) => t.type === 'expense' || (t.type === 'transfer' && t.fromId === cuentaId);
 
+  // El banco usa el mismo texto para traspasos a destinos distintos: ahí también debe coincidir el monto.
+  function parecidos(a, b) {
+    const k = clave(a.note);
+    return clave(b.note) === k && (!/^TRASPASO /.test(k) || a.amount === b.amount);
+  }
+
   // Devuelve {category} o {destino}. `tx` es el movimiento recién leído (gasto o ingreso).
   function sugerir(tx, accounts, previos) {
     const k = clave(tx.note), salida = tx.type === 'expense';
-    for (let i = previos.length - 1; i >= 0; i--) {
-      const p = previos[i];
-      if (p.source !== 'bank_import' || clave(p.note) !== k || esSalida(p, tx.accountId) !== salida) continue;
-      if (p.type !== 'transfer') return { category: p.category };
+    // Manda la elección del movimiento más reciente por fecha: el orden de la lista no es cronológico.
+    let elegida = null, fecha = '';
+    for (const p of previos) {
+      if (p.source !== 'bank_import' || p.date < fecha || !parecidos(tx, p) || esSalida(p, tx.accountId) !== salida) continue;
+      if (p.type !== 'transfer') { elegida = { category: p.category }; fecha = p.date; continue; }
       const otra = accounts.find(a => a.id === (salida ? p.toId : p.fromId));
-      if (otra && PROPIAS[otra.name]) return { destino: otra.name };
+      if (otra && PROPIAS[otra.name]) { elegida = { destino: otra.name }; fecha = p.date; }
     }
+    if (elegida) return elegida;
     if (salida) {
       const regla = REGLAS_SALIDA.find(([re]) => re.test(k));
       if (regla) return { ...regla[1] };
@@ -64,5 +72,5 @@
     return { id, accounts: Core.addAccount(accounts, transactions, { id, name: nombre, type: PROPIAS[nombre], currency: 'CLP', openingBalance: 0 }) };
   }
 
-  return Object.freeze({ PROPIAS, clave, sugerir, aplicar, asegurarCuenta });
+  return Object.freeze({ PROPIAS, clave, parecidos, sugerir, aplicar, asegurarCuenta });
 });

@@ -42,3 +42,14 @@ test('los ajustes se guardan en la cuenta propia y nadie más puede leerlos',asy
  await assertFails(db('intruso').doc(`users/${user.uid}/financeV2/state/settings/main`).get());
  await assertFails(db().doc(`users/${user.uid}/financeV2/state/settings/main`).set({json:'x',extra:1}));
 });
+
+test('restaura un respaldo grande en tandas y ajusta un saldo con las reglas publicadas',async()=>{
+ const repo=createFirestoreRepository({db:db(),core:Core,user});
+ let state=await repo.read();
+ const respaldo={accounts:state.accounts,transactions:Array.from({length:420},(_,i)=>({id:'rest-'+i,date:'2026-11-02',type:'expense',amount:1,accountId:'santander',category:'Compras',note:'sintetico',source:'manual'}))};
+ for(const paso of Core.planRestore(state,respaldo))state=await repo.commit(paso,state.revision);
+ state=await repo.commit({accounts:Core.adjustBalance(state.accounts,state.transactions,'santander',5000),transactions:state.transactions},state.revision);
+ const leido=await createFirestoreRepository({db:db(),core:Core,user}).read();
+ assert.equal(leido.transactions.length,420);
+ assert.equal(Core.calculateBalances(leido.accounts,leido.transactions).santander,5000);
+});

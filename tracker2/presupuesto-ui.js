@@ -68,7 +68,7 @@
     body.replaceChildren(...nodos);
   }
 
-  const numero = id => Number($(id).value.replace(/[.$\s]/g, ''));
+  const numero = id => Core.parseMinor($(id).value);
   $('presupuesto-ajustar').addEventListener('click', () => {
     const c = config();
     $('presupuesto-form').reset();
@@ -82,7 +82,7 @@
   $('presupuesto-form').addEventListener('submit', async event => {
     event.preventDefault();
     try {
-      const c = P.validar({ diaPago: numero('pre-dia'), tope: numero('pre-tope'), meta: numero('pre-meta'), fondo: numero('pre-fondo') });
+      const c = P.validar({ diaPago: Number($('pre-dia').value), tope: numero('pre-tope'), meta: numero('pre-meta'), fondo: numero('pre-fondo') });
       const ajustes = app.ajustes();
       if (!ajustes) throw new Error('Inicia sesión antes de guardar');
       await ajustes.set('presupuesto', c);

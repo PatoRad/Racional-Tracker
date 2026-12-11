@@ -14,7 +14,10 @@
   }
   function parseMinor(value,currency='CLP'){
     invariant(CURRENCIES.includes(currency),'Moneda inválida');
-    const s=String(value).trim();
+    let s=String(value).trim();
+    // Pesos como se escriben en Chile: "$ 50.000". Solo grupos completos de tres; "10.50" se rechaza.
+    if(currency==='CLP'){s=s.replace(/^\$\s*/,'');if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');}
+    else s=s.replace(',','.');
     invariant(currency==='CLP'?/^\d{1,13}$/.test(s):/^\d{1,11}(?:\.\d{1,2})?$/.test(s),'Monto inválido: usa pesos enteros o dólares con hasta 2 decimales');
     const n=currency==='CLP'?Number(s):(()=>{const [whole,cents='']=s.split('.');return Number(whole)*100+Number(cents.padEnd(2,'0'));})();
     invariant(isAmount(n,true),'Monto fuera de rango');return n;
@@ -110,10 +113,12 @@
     invariant(Object.values(totals).every(Number.isSafeInteger),'Totales exceden límite seguro');
     return {...totals,net:totals.income+totals.yield-totals.expense,categories,count:items.length,currency};
   }
+  // "Racional" solo recibe los aportes: su valor real está en el portafolio y no se suma aquí.
+  const isInvestmentAccount = a => a.name==='Racional';
   function overview(accounts, transactions, month, fxClpPerUsd=null) {
     const balances=calculateBalances(accounts,transactions), totals=periodSummary(accounts,transactions,month);
     const byCurrency={CLP:{available:0,savings:0,assets:0},USD:{available:0,savings:0,assets:0}};
-    for(const a of accounts) {const group=byCurrency[a.currency];if(a.type==='savings')group.savings+=balances[a.id];else group.available+=balances[a.id];}
+    for(const a of accounts) {if(isInvestmentAccount(a))continue;const group=byCurrency[a.currency];if(a.type==='savings')group.savings+=balances[a.id];else group.available+=balances[a.id];}
     for(const group of Object.values(byCurrency)) {group.assets=group.available+group.savings;invariant(Object.values(group).every(Number.isSafeInteger),'Saldo por moneda no seguro');}
     const clp=byCurrency.CLP,usd=byCurrency.USD;
     let consolidatedCLP=null;
@@ -158,6 +163,33 @@
     invariant(!accounts.some(a=>a.id===account.id),'Cuenta duplicada');
     const next=accounts.concat({...account});validateLedger(next,transactions);return next;
   }
+  // Corrige el saldo inicial para que la cuenta muestre hoy el saldo indicado. No crea movimientos.
+  function adjustBalance(accounts,transactions,id,real) {
+    invariant(isAmount(real,true),'Saldo inválido');
+    const account=accounts.find(a=>a.id===id);invariant(account,'Cuenta inexistente');
+    const openingBalance=account.openingBalance+real-calculateBalances(accounts,transactions)[id];
+    invariant(openingBalance>=0,'Con los movimientos registrados el saldo no puede ser tan bajo: falta anotar un gasto o traspaso');
+    const next=accounts.map(a=>a.id===id?{...a,openingBalance}:a);validateLedger(next,transactions);return next;
+  }
+  // Restaurar en tandas, porque Firestore limita los cambios por guardado. Las cuentas que no están
+  // en el respaldo se conservan (no se pueden borrar). Repetir la restauración completa lo pendiente.
+  function planRestore(current,backup,size=200) {
+    validateLedger(backup.accounts,backup.transactions);
+    const key=o=>JSON.stringify(o,Object.keys(o).sort());
+    const accounts=backup.accounts.concat(current.accounts.filter(a=>!backup.accounts.some(b=>b.id===a.id)));
+    const wanted=new Map(backup.transactions.map(t=>[t.id,key(t)]));
+    const kept=current.transactions.filter(t=>wanted.get(t.id)===key(t));
+    const keptIds=new Set(kept.map(t=>t.id));
+    const remove=current.transactions.filter(t=>!keptIds.has(t.id));
+    const add=backup.transactions.filter(t=>!keptIds.has(t.id));
+    const steps=[];
+    let transactions=current.transactions;
+    for(let i=0;i<remove.length;i+=size){const out=new Set(remove.slice(i,i+size).map(t=>t.id));transactions=transactions.filter(t=>!out.has(t.id));steps.push({accounts:current.accounts,transactions});}
+    steps.push({accounts,transactions});
+    for(let i=0;i<add.length;i+=size){transactions=transactions.concat(add.slice(i,i+size));steps.push({accounts,transactions});}
+    for(const step of steps)validateLedger(step.accounts,step.transactions);
+    return steps;
+  }
   function escapeCSVCell(value) {
     let s=String(value??'');
     // La comilla simple impide que Excel ejecute fórmulas inyectadas en descripciones.
@@ -189,5 +221,5 @@
     validateLedger(accounts,transactions);
     return {accounts,transactions};
   }
-  return Object.freeze({TYPES,ACCOUNT_TYPES,CURRENCIES,CATEGORY,formatMinor,parseMinor,validateAccount,validateTransaction,validateLedger,calculateBalances,periodSummary,overview,monthSeries,addAccount,addTransaction,keepOrigin,updateTransaction,deleteTransaction,exportTransactionsCSV,demoData});
+  return Object.freeze({TYPES,ACCOUNT_TYPES,CURRENCIES,CATEGORY,formatMinor,parseMinor,validateAccount,validateTransaction,validateLedger,calculateBalances,periodSummary,overview,monthSeries,isInvestmentAccount,addAccount,addTransaction,keepOrigin,updateTransaction,deleteTransaction,adjustBalance,planRestore,exportTransactionsCSV,demoData});
 });

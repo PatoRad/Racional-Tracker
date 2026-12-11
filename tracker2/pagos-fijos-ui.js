@@ -72,7 +72,7 @@
     try {
       const fijo = Fijos.validar({
         id: 'fijo-' + Date.now().toString(36), nombre: $('fijo-nombre').value.trim(),
-        monto: Number($('fijo-monto').value.replace(/[.$\s]/g, '')), texto: $('fijo-texto').value.trim(), pagados: []
+        monto: Core.parseMinor($('fijo-monto').value), texto: $('fijo-texto').value.trim(), pagados: []
       });
       guardar(cargar().concat(fijo));
       $('fijos-form').reset();

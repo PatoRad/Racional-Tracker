@@ -14,3 +14,10 @@ exclude:
   - storage-probe.js
   - probar-guardado.html
   - verificar-limite.html
+  - tracker2/tests
+  - tracker2/README.md
+  - tracker2/RESULTADOS_PRUEBAS.md
+  - tracker2/index.html
+  - tracker2/firebase.demo.json
+  - tracker2/firestore.staging.rules
+  - tracker2/firestore.production-candidate.rules

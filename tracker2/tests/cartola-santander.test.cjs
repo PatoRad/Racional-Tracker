@@ -78,3 +78,11 @@ test('el aporte a Racional no es gasto ni se suma a los saldos de Finanzas', () 
   const r = Core.overview(cuentas, movs, '2026-12');
   assert.deepEqual([r.available, r.savings, r.assets, r.expense], [60, 0, 60, 0]);
 });
+
+test('los montos aceptan puntos de miles y rechazan lo ambiguo', () => {
+  assert.equal(Core.parseMinor('$ 50.000'), 50000);
+  assert.equal(Core.parseMinor('1.234.567'), 1234567);
+  assert.equal(Core.parseMinor('50000'), 50000);
+  assert.equal(Core.parseMinor('10,5', 'USD'), 1050);
+  for (const malo of ['10.50', '10,000', '1.0000', '', 'abc']) assert.throws(() => Core.parseMinor(malo));
+});

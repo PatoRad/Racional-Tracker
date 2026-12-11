@@ -51,7 +51,7 @@
     // Una corrección se aplica a todas las filas iguales, y queda recordada al importar.
     select.addEventListener('change', () => {
       for (const otra of pendiente.items) {
-        if (otra.tx.type !== tx.type || Clasificar.clave(otra.tx.note) !== Clasificar.clave(tx.note)) continue;
+        if (otra.tx.type !== tx.type || !Clasificar.parecidos(tx, otra.tx)) continue;
         otra.eleccion = eleccion(select.value);
         otra.select.value = select.value;
       }

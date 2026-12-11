@@ -46,3 +46,14 @@ test('pagos fijos: pendiente, detectado una sola vez o marcado a mano', () => {
   assert.equal(F.estado([F.alternar(fijos[2], '2026-12')], movs, '2027-01')[0].pagado, false);
   assert.throws(() => F.validar({ ...fijos[0], monto: 1.5 }), /entero/);
 });
+
+test('el texto genérico de traspaso se aprende por monto y manda la fecha, no el orden', () => {
+  const C = require('../clasificar.js');
+  const cuentas = [{ id: 'santander', name: 'Santander' }, { id: 'r', name: 'Racional' }, { id: 'm', name: 'Mach' }];
+  const previo = (date, amount, toId) => ({ type: 'transfer', source: 'bank_import', note: 'Traspaso a Cuenta de Otro Banco', date, amount, fromId: 'santander', toId });
+  const nuevo = amount => ({ type: 'expense', note: 'Traspaso a Cuenta de Otro Banco', amount, accountId: 'santander', category: 'Otros gastos' });
+  const previos = [previo('2026-12-01', 200, 'm'), previo('2026-12-02', 100, 'r'), previo('2026-11-01', 100, 'm')];
+  assert.deepEqual(C.sugerir(nuevo(200), cuentas, previos), { destino: 'Mach' });
+  assert.deepEqual(C.sugerir(nuevo(100), cuentas, previos), { destino: 'Racional' });
+  assert.equal(C.parecidos(nuevo(100), nuevo(200)), false);
+});

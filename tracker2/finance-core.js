@@ -14,7 +14,10 @@
   }
   function parseMinor(value,currency='CLP'){
     invariant(CURRENCIES.includes(currency),'Moneda inválida');
-    const s=String(value).trim();
+    let s=String(value).trim();
+    // Pesos como se escriben en Chile: "$ 50.000". Solo grupos completos de tres; "10.50" se rechaza.
+    if(currency==='CLP'){s=s.replace(/^\$\s*/,'');if(/^\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');}
+    else s=s.replace(',','.');
     invariant(currency==='CLP'?/^\d{1,13}$/.test(s):/^\d{1,11}(?:\.\d{1,2})?$/.test(s),'Monto inválido: usa pesos enteros o dólares con hasta 2 decimales');
     const n=currency==='CLP'?Number(s):(()=>{const [whole,cents='']=s.split('.');return Number(whole)*100+Number(cents.padEnd(2,'0'));})();
     invariant(isAmount(n,true),'Monto fuera de rango');return n;

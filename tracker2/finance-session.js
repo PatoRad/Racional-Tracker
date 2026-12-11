@@ -37,8 +37,10 @@ async function start({onSignedOut,onLoading,onForbidden,onReady,onError}){
    if(!isAuthorized(user,token.claims)){onForbidden('Esta cuenta Google no está autorizada para Racional Tracker, o falta verificar su correo.');return;}
    const repo=root.FinanceFirestore.createFirestoreRepository({db:root.firebase.firestore(),core:root.FinanceCore,user:{uid:user.uid,emailVerified:true,trackerAccess:true,providerId:'google.com'}});
    const snapshot=await repo.read();
+   let ajustes=null;
+   if(root.FinanceAjustes){ajustes=root.FinanceAjustes.firestore(root.firebase.firestore(),user.uid);await ajustes.load();}
    if(epoch!==generation)return;
-   onReady(repo,snapshot,{uid:user.uid});
+   onReady(repo,snapshot,{uid:user.uid,ajustes});
   }catch(error){if(epoch===generation)onError(message(error));}
  },error=>{generation++;onError(message(error));});
 }

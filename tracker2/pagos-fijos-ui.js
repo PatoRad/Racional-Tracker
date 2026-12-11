@@ -1,18 +1,23 @@
-/* Pantalla de pagos fijos. La lista se guarda solo en este navegador (demo local). */
+/* Pantalla de pagos fijos. */
 (function () {
   'use strict';
   const app = window.Tracker2App;
   if (!app) return;
   const Core = window.FinanceCore, Fijos = window.PagosFijos;
   const $ = id => document.getElementById(id);
-  const KEY = 'tracker2-demo-pagos-fijos';
-
   function cargar() {
-    try { return JSON.parse(localStorage.getItem(KEY) || '[]').map(Fijos.validar); }
+    try { return (app.ajustes()?.get('pagos-fijos') || []).map(Fijos.validar); }
     catch { return []; }
   }
-  function guardar(lista) {
-    localStorage.setItem(KEY, JSON.stringify(lista));
+  async function guardar(lista) {
+    try {
+      const ajustes = app.ajustes();
+      if (!ajustes) throw new Error('Inicia sesión antes de guardar');
+      // Basta con dos años de meses marcados a mano.
+      await ajustes.set('pagos-fijos', lista.map(f => ({ ...f, pagados: f.pagados.slice(-24) })));
+    } catch (e) {
+      app.toast(e.message || 'No se pudo guardar');
+    }
     render();
   }
   const mes = () => $('month-selector').value;

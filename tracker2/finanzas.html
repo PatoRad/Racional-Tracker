@@ -5,21 +5,31 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="Acceso privado a finanzas personales de Racional Tracker 2.0.">
-<!-- CSP definitiva debe probarse con Google Auth y App Check antes del despliegue. -->
+<!-- Misma CSP de la app principal, sin scripts en línea. Probar el ingreso con Google al publicar. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdnjs.cloudflare.com https://www.gstatic.com https://www.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://www.gstatic.com https://www.google.com; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseappcheck.googleapis.com https://www.google.com https://apis.google.com; frame-src https://www.google.com https://recaptcha.google.com https://contabilidad-4f074.firebaseapp.com https://apis.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'"/>
 <title>Racional Tracker 2.0 | Finanzas personales</title>
 <link rel="stylesheet" href="styles.css">
 <script defer src="finance-core.js"></script>
 <script defer src="finance-repository.js"></script>
 <script defer src="finance-backup.js"></script>
 <script defer src="finance-investments.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-compat.js" integrity="sha384-cLbh0Cu4dx/85kRPmEgNAXMBIChYFkojdl+72mu8+CktIaQ1u3yBrkyiKnDRkZ2q" crossorigin="anonymous"></script>
+<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore-compat.js" integrity="sha384-GHWlC9m/51vE+OUgd7/bifFHoPpmxesvM2MyoM0DP8zOuSG6h+e6QsbkCSlvkIWs" crossorigin="anonymous"></script>
+<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-auth-compat.js" integrity="sha384-4nmyawBuPA7UcE167bEqFiWjWvbYi/4+pPVJIglWre5cWJrdcMmq1BQJejMsZjFb" crossorigin="anonymous"></script>
+<script defer src="https://www.gstatic.com/firebasejs/13.2.0/firebase-app-check-compat.js" integrity="sha384-B/AP4FGRp30uqxiGDJ1XO7TvHcPxaZEPR798W+ASc3xztnppTUQe2E0ThTTM2+FH" crossorigin="anonymous"></script>
 <script defer src="../app-config.js"></script>
 <script defer src="finance-firestore.js"></script>
 <script defer src="finance-session.js"></script>
+<script defer src="finance-ajustes.js"></script>
 <script defer src="app.js"></script>
+<script defer src="cartola-santander.js"></script>
+<script type="module" src="cartola-pdf.mjs"></script>
+<script defer src="clasificar.js"></script>
+<script defer src="cartola-ui.js"></script>
+<script defer src="pagos-fijos.js"></script>
+<script defer src="pagos-fijos-ui.js"></script>
+<script defer src="presupuesto.js"></script>
+<script defer src="presupuesto-ui.js"></script>
 </head>
 <body>
 <div class="app-shell">
@@ -43,10 +53,14 @@
     <div class="drawer-bottom"><button data-page="configuracion" class="nav-entry"><span aria-hidden="true">⚙</span> Configuración</button><p>Acceso privado · Conexión con Firebase de Tracker 2.0</p></div>
   </aside>
   <main class="main-content" id="main" tabindex="-1">
-    <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
+    <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="fijos-open" type="button" class="btn btn-secondary">Pagos fijos</button><button id="import-open"type="button" class="btn btn-secondary">Importar cartola</button><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
     <div id="banner" class="banner">Tus datos se cargarán únicamente después de verificar el acceso autorizado y la respuesta del servidor.</div>
+    <section id="presupuesto-card" class="card" aria-label="Tope semanal">
+      <div class="card-header"><h2>Tu semana</h2><div class="filter-row"><label class="sr-only" for="presupuesto-fecha">Ver la semana de esta fecha</label><input type="date" id="presupuesto-fecha"><button type="button" class="btn btn-secondary btn-small" id="presupuesto-ajustar">Ajustar</button></div></div>
+      <div id="presupuesto-body"></div>
+    </section>
     <div id="page-content" aria-live="polite"></div>
-    <footer class="site-footer">Racional Tracker 2.0 · Prototipo aislado sin conexión a datos reales · CLP / USD</footer>
+    <footer class="site-footer">Racional Tracker 2.0 · Finanzas personales · CLP / USD</footer>
   </main>
 </div>
 <dialog id="transaction-dialog" class="modal"><form method="dialog" id="transaction-form" novalidate>
@@ -73,6 +87,28 @@
  <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Crear cuenta</button></div>
 </form></dialog>
 <dialog id="confirm-dialog" class="modal confirm-modal"><div class="modal-header"><h2>Eliminar movimiento</h2><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div><p>Se eliminará el movimiento financiero seleccionado. ¿Deseas continuar?</p><div class="modal-actions"><button type="button" class="btn btn-secondary modal-close">Cancelar</button><button type="button" class="btn btn-danger" id="confirm-delete">Eliminar</button></div></dialog>
+<dialog id="import-dialog" class="modal">
+ <div class="modal-header"><div><span class="eyebrow">SANTANDER</span><h2>Importar cartola</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <p class="muted">El PDF se lee en este equipo y no se envía a ningún servidor. Los movimientos que confirmes se guardan en tu cuenta.</p>
+ <div class="fields"><label class="span-2">Cartola en PDF<input type="file" id="import-file" accept="application/pdf,.pdf"></label><label class="span-2">Clave del PDF (solo si tiene)<input type="password" id="import-password" autocomplete="off"></label></div>
+ <div class="button-row"><button type="button" class="btn btn-secondary btn-small" id="import-read">Leer cartola</button></div>
+ <p class="helper" id="import-summary" role="status"></p><p class="error-msg" id="import-error" role="alert" hidden></p>
+ <div class="list" id="import-preview"></div>
+ <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="button" id="import-confirm" disabled>Importar</button></div>
+</dialog>
+<dialog id="fijos-dialog" class="modal">
+ <div class="modal-header"><div><span class="eyebrow">CADA MES</span><h2>Pagos fijos</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <p class="muted">Esta lista se guarda en tu cuenta. Un pago se marca solo si su texto aparece en los movimientos del mes.</p>
+ <p class="helper" id="fijos-summary" role="status"></p>
+ <div class="list" id="fijos-list"></div>
+ <form id="fijos-form" novalidate><div class="fields"><label>Nombre<input type="text" id="fijo-nombre" maxlength="60" placeholder="Ej. Internet"></label><label>Monto en pesos<input type="text" id="fijo-monto" inputmode="numeric" placeholder="Ej. 10000"></label><label class="span-2">Texto en la cartola (opcional)<input type="text" id="fijo-texto" maxlength="60" placeholder="Ej. nombre del comercio"></label></div><p class="error-msg" id="fijos-error" role="alert" hidden></p><div class="modal-actions"><button class="btn btn-primary" type="submit">Agregar pago</button></div></form>
+</dialog>
+<dialog id="presupuesto-dialog" class="modal"><form id="presupuesto-form" novalidate>
+ <div class="modal-header"><div><span class="eyebrow">PRESUPUESTO</span><h2>Ajustar</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <div class="fields"><label>Día de pago (1 a 28)<input type="text" inputmode="numeric" id="pre-dia"></label><label>Tope semanal<input type="text" inputmode="numeric" id="pre-tope"></label><label>Meta del fondo<input type="text" inputmode="numeric" id="pre-meta" value="0"></label><label>Saldo del fondo hoy<input type="text" inputmode="numeric" id="pre-fondo" value="0"></label></div>
+ <p class="muted">Se guarda en tu cuenta. No cuentan los traspasos, lo pagado desde Mach ni los pagos fijos reconocidos.</p><p class="error-msg" id="presupuesto-error" role="alert" hidden></p>
+ <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Guardar</button></div>
+</form></dialog>
 <input type="file" id="backup-file" accept="application/json,.json" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>

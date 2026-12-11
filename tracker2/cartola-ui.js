@@ -1,4 +1,4 @@
-/* Pantalla de importación: leer, revisar y recién entonces guardar. Solo en la demo local. */
+/* Pantalla de importación: leer, revisar y recién entonces guardar. */
 (function () {
   'use strict';
   const app = window.Tracker2App;
@@ -113,10 +113,12 @@
         accounts = destino.accounts;
         return Clasificar.aplicar(tx, cuentaId, eleccion, destino.id);
       });
-      const transactions = previos.concat(nuevos);
-      Core.validateLedger(accounts, transactions);
+      Core.validateLedger(accounts, previos.concat(nuevos));
       app.setMonth(mes);
-      await app.save(accounts, transactions);
+      // En tandas por el límite de cambios por guardado. Si una falla, reimportar no duplica.
+      for (let i = 0; i < nuevos.length; i += 200) {
+        await app.save(accounts, app.read().transactions.concat(nuevos.slice(i, i + 200)));
+      }
       dialog.close();
       app.toast(`${nuevos.length} movimientos importados`);
     } catch (e) {

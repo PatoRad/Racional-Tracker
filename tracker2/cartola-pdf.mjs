@@ -1,6 +1,6 @@
 // Extrae el texto de un PDF dentro del navegador. El archivo y la clave no salen del equipo.
-import * as pdfjs from './vendor/pdf.min.mjs';
-pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
+import * as pdfjs from './lib/pdf.min.mjs';
+pdfjs.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.mjs', import.meta.url).href;
 
 window.CartolaPdf = {
   async leer(file, password) {

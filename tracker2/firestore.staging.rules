@@ -54,6 +54,13 @@ service cloud.firestore {
       allow create: if document == 'state' && owner(uid) && metaOk(request.resource.data) && request.resource.data.revision == 1;
       allow update: if document == 'state' && owner(uid) && metaOk(request.resource.data) && metaOk(resource.data) && request.resource.data.revision == resource.data.revision + 1;
       allow delete: if false;
+      match /settings/{id} {
+        allow read: if document == 'state' && id == 'main' && owner(uid);
+        allow create, update: if document == 'state' && id == 'main' && owner(uid) &&
+          request.resource.data.keys().hasOnly(['json']) && request.resource.data.keys().hasAll(['json']) &&
+          request.resource.data.json is string && request.resource.data.json.size() <= 20000;
+        allow delete: if false;
+      }
       match /accounts/{id} {
         allow read: if document == 'state' && owner(uid);
         allow create, update: if document == 'state' && owner(uid) && validId(id) && accountOk(request.resource.data) && changed(uid);

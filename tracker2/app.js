@@ -37,8 +37,9 @@ async function saveState(accounts,transactions){
   throw error;
  }finally{writing=false;}
 }
-// Puente para el importador de cartolas; no se expone en la sesión privada.
-if(!live)window.Tracker2App=Object.freeze({read:()=>current,save:saveState,setMonth:m=>{month=m},toast:t=>showToast(t)});
+// Puente para importación, pagos fijos y presupuesto. Los ajustes existen solo con sesión lista.
+let ajustes=live?null:window.FinanceAjustes.local(window.localStorage);
+window.Tracker2App=Object.freeze({live,read:()=>current,save:saveState,setMonth:m=>{month=m},toast:t=>showToast(t),ready:()=>!live||sessionStatus==='ready',ajustes:()=>!live||sessionStatus==='ready'?ajustes:null});
 function setPage(next){if(!titles[next])return;page=next;accountFilter='all';closeDrawer();render();$('main').focus({preventScroll:true});}
 function openDrawer(){if(drawerOpen)return;navLastFocus=document.activeElement;drawerOpen=true;const d=$('drawer');d.inert=false;d.setAttribute('aria-hidden','false');d.classList.add('open');$('drawer-backdrop').hidden=false;$('menu-toggle').setAttribute('aria-expanded','true');$('menu-toggle').setAttribute('aria-label','Cerrar navegación');d.querySelector('.nav-entry.active')?.focus();}
 function closeDrawer(){if(!drawerOpen)return;drawerOpen=false;const d=$('drawer');d.classList.remove('open');d.inert=true;d.setAttribute('aria-hidden','true');$('drawer-backdrop').hidden=true;$('menu-toggle').setAttribute('aria-expanded','false');$('menu-toggle').setAttribute('aria-label','Abrir navegación');navLastFocus?.focus?.();}
@@ -97,7 +98,7 @@ if(live){
    onSignedOut(message){sessionStatus='signedOut';sessionUid=null;sessionMessage=message||'Inicia sesión con tu cuenta autorizada.';repository=null;current={revision:0,accounts:[],transactions:[]};document.querySelectorAll('dialog[open]').forEach(d=>d.close());render();},
    onLoading(){sessionStatus='loading';sessionMessage='Verificando Google y recuperando datos privados…';render();},
    onForbidden(message){sessionStatus='forbidden';sessionMessage=message;repository=null;current={revision:0,accounts:[],transactions:[]};render();},
-   onReady(repo,snapshot,user){repository=repo;current=snapshot;sessionUid=user.uid;sessionStatus='ready';sessionMessage='';render();},
+   onReady(repo,snapshot,user){ajustes=user.ajustes;repository=repo;current=snapshot;sessionUid=user.uid;sessionStatus='ready';sessionMessage='';render();},
    onError(message){sessionStatus='error';sessionMessage=message;repository=null;current={revision:0,accounts:[],transactions:[]};render();}
   }).catch(()=>{sessionStatus='error';sessionMessage='No se pudo iniciar la conexión segura. La aplicación permanece bloqueada.';render()});
 }

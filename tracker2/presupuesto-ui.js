@@ -1,16 +1,15 @@
-/* Tarjeta de tope semanal y fondo en Inicio. Los ajustes se guardan solo en este navegador. */
+/* Tarjeta de tope semanal y fondo en Inicio. */
 (function () {
   'use strict';
   const app = window.Tracker2App;
   if (!app) return;
   const Core = window.FinanceCore, P = window.Presupuesto, Fijos = window.PagosFijos;
   const $ = id => document.getElementById(id);
-  const KEY = 'tracker2-demo-presupuesto';
   const pesos = n => (n < 0 ? '−' : '') + Core.formatMinor(Math.abs(n));
   const corta = iso => iso.slice(8) + '/' + iso.slice(5, 7);
 
   function config() {
-    try { return P.validar(JSON.parse(localStorage.getItem(KEY))); }
+    try { return P.validar(app.ajustes()?.get('presupuesto')); }
     catch { return null; }
   }
   function hoy() {
@@ -21,7 +20,7 @@
   // Movimientos ya reconocidos como pago fijo en los meses que toca el ciclo.
   function excluidos(transactions) {
     let fijos = [];
-    try { fijos = JSON.parse(localStorage.getItem('tracker2-demo-pagos-fijos') || '[]').map(Fijos.validar); }
+    try { fijos = (app.ajustes()?.get('pagos-fijos') || []).map(Fijos.validar); }
     catch { /* lista dañada: no se excluye nada */ }
     const meses = new Set(transactions.map(t => t.date.slice(0, 7)));
     return new Set([...meses].flatMap(m => Fijos.estado(fijos, transactions, m).map(f => f.movId).filter(Boolean)));
@@ -35,6 +34,7 @@
   }
 
   function render() {
+    for (const id of ['fijos-open', 'import-open']) $(id).disabled = !app.ready();
     const card = $('presupuesto-card');
     card.hidden = $('page-title').textContent !== 'Inicio';
     if (card.hidden) return;
@@ -79,11 +79,13 @@
     $('presupuesto-error').hidden = true;
     $('presupuesto-dialog').showModal();
   });
-  $('presupuesto-form').addEventListener('submit', event => {
+  $('presupuesto-form').addEventListener('submit', async event => {
     event.preventDefault();
     try {
       const c = P.validar({ diaPago: numero('pre-dia'), tope: numero('pre-tope'), meta: numero('pre-meta'), fondo: numero('pre-fondo') });
-      localStorage.setItem(KEY, JSON.stringify(c));
+      const ajustes = app.ajustes();
+      if (!ajustes) throw new Error('Inicia sesión antes de guardar');
+      await ajustes.set('presupuesto', c);
       $('presupuesto-dialog').close();
       render();
     } catch (e) {

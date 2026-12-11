@@ -26,7 +26,7 @@
         t.date.startsWith(mes) && t.note.toUpperCase().includes(texto));
       if (mov) usados.add(mov.id);
       const origen = mov ? 'movimiento' : f.pagados.includes(mes) ? 'manual' : null;
-      return { ...f, pagado: origen !== null, origen };
+      return { ...f, pagado: origen !== null, origen, movId: mov ? mov.id : null };
     });
   }
 

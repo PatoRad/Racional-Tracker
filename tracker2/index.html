@@ -19,6 +19,8 @@
 <script defer src="cartola-ui.js"></script>
 <script defer src="pagos-fijos.js"></script>
 <script defer src="pagos-fijos-ui.js"></script>
+<script defer src="presupuesto.js"></script>
+<script defer src="presupuesto-ui.js"></script>
 </head>
 <body>
 <div class="app-shell">
@@ -44,6 +46,10 @@
   <main class="main-content" id="main" tabindex="-1">
     <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="fijos-open" type="button" class="btn btn-secondary">Pagos fijos</button><button id="import-open"type="button" class="btn btn-secondary">Importar cartola</button><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
     <div id="banner" class="banner">Vista experimental: todos los montos son ficticios. Puedes exportar un respaldo JSON desde Configuración; no hay conexión con datos reales.</div>
+    <section id="presupuesto-card" class="card" aria-label="Tope semanal">
+      <div class="card-header"><h2>Tu semana</h2><div class="filter-row"><label class="sr-only" for="presupuesto-fecha">Ver la semana de esta fecha</label><input type="date" id="presupuesto-fecha"><button type="button" class="btn btn-secondary btn-small" id="presupuesto-ajustar">Ajustar</button></div></div>
+      <div id="presupuesto-body"></div>
+    </section>
     <div id="page-content" aria-live="polite"></div>
     <footer class="site-footer">Racional Tracker 2.0 · Prototipo aislado sin conexión a datos reales · CLP / USD</footer>
   </main>
@@ -88,6 +94,12 @@
  <div class="list" id="fijos-list"></div>
  <form id="fijos-form" novalidate><div class="fields"><label>Nombre<input type="text" id="fijo-nombre" maxlength="60" placeholder="Ej. Internet"></label><label>Monto en pesos<input type="text" id="fijo-monto" inputmode="numeric" placeholder="Ej. 10000"></label><label class="span-2">Texto en la cartola (opcional)<input type="text" id="fijo-texto" maxlength="60" placeholder="Ej. nombre del comercio"></label></div><p class="error-msg" id="fijos-error" role="alert" hidden></p><div class="modal-actions"><button class="btn btn-primary" type="submit">Agregar pago</button></div></form>
 </dialog>
+<dialog id="presupuesto-dialog" class="modal"><form id="presupuesto-form" novalidate>
+ <div class="modal-header"><div><span class="eyebrow">PRESUPUESTO</span><h2>Ajustar</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <div class="fields"><label>Día de pago (1 a 28)<input type="text" inputmode="numeric" id="pre-dia"></label><label>Tope semanal<input type="text" inputmode="numeric" id="pre-tope"></label><label>Meta del fondo<input type="text" inputmode="numeric" id="pre-meta" value="0"></label><label>Saldo del fondo hoy<input type="text" inputmode="numeric" id="pre-fondo" value="0"></label></div>
+ <p class="muted">Se guarda solo en este navegador. No cuentan los traspasos, lo pagado desde Mach ni los pagos fijos reconocidos.</p><p class="error-msg" id="presupuesto-error" role="alert" hidden></p>
+ <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Guardar</button></div>
+</form></dialog>
 <input type="file" id="backup-file" accept="application/json,.json" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>

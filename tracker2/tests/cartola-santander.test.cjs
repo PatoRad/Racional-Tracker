@@ -69,3 +69,12 @@ test('una cartola anterior corrige el saldo inicial; una posterior no lo toca', 
   assert.equal(Cartola.cuentaDestino(Core, r, [cuenta], mov('2027-02-10')).account.openingBalance, 10000);
   assert.equal(Cartola.cuentaDestino(Core, r, [cuenta], mov('2026-12-01')).account.openingBalance, 99);
 });
+
+test('el aporte a Racional no es gasto ni se suma a los saldos de Finanzas', () => {
+  const cuentas = [{ id: 'santander', name: 'Santander', type: 'checking', currency: 'CLP', openingBalance: 100 },
+    { id: 'propia-racional', name: 'Racional', type: 'savings', currency: 'CLP', openingBalance: 0 }];
+  const movs = [{ id: 'mov-1', date: '2026-12-02', type: 'transfer', amount: 40, fromId: 'santander', toId: 'propia-racional',
+    category: '', note: 'x', source: 'manual' }];
+  const r = Core.overview(cuentas, movs, '2026-12');
+  assert.deepEqual([r.available, r.savings, r.assets, r.expense], [60, 0, 60, 0]);
+});

@@ -110,10 +110,12 @@
     invariant(Object.values(totals).every(Number.isSafeInteger),'Totales exceden límite seguro');
     return {...totals,net:totals.income+totals.yield-totals.expense,categories,count:items.length,currency};
   }
+  // "Racional" solo recibe los aportes: su valor real está en el portafolio y no se suma aquí.
+  const isInvestmentAccount = a => a.name==='Racional';
   function overview(accounts, transactions, month, fxClpPerUsd=null) {
     const balances=calculateBalances(accounts,transactions), totals=periodSummary(accounts,transactions,month);
     const byCurrency={CLP:{available:0,savings:0,assets:0},USD:{available:0,savings:0,assets:0}};
-    for(const a of accounts) {const group=byCurrency[a.currency];if(a.type==='savings')group.savings+=balances[a.id];else group.available+=balances[a.id];}
+    for(const a of accounts) {if(isInvestmentAccount(a))continue;const group=byCurrency[a.currency];if(a.type==='savings')group.savings+=balances[a.id];else group.available+=balances[a.id];}
     for(const group of Object.values(byCurrency)) {group.assets=group.available+group.savings;invariant(Object.values(group).every(Number.isSafeInteger),'Saldo por moneda no seguro');}
     const clp=byCurrency.CLP,usd=byCurrency.USD;
     let consolidatedCLP=null;
@@ -189,5 +191,5 @@
     validateLedger(accounts,transactions);
     return {accounts,transactions};
   }
-  return Object.freeze({TYPES,ACCOUNT_TYPES,CURRENCIES,CATEGORY,formatMinor,parseMinor,validateAccount,validateTransaction,validateLedger,calculateBalances,periodSummary,overview,monthSeries,addAccount,addTransaction,keepOrigin,updateTransaction,deleteTransaction,exportTransactionsCSV,demoData});
+  return Object.freeze({TYPES,ACCOUNT_TYPES,CURRENCIES,CATEGORY,formatMinor,parseMinor,validateAccount,validateTransaction,validateLedger,calculateBalances,periodSummary,overview,monthSeries,isInvestmentAccount,addAccount,addTransaction,keepOrigin,updateTransaction,deleteTransaction,exportTransactionsCSV,demoData});
 });

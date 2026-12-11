@@ -32,7 +32,7 @@ Nada de esto se ha ejecutado. Cada paso que toca GitHub o Firebase necesita la a
   acceso mientras estén las reglas anteriores, pero no se borra.
 
 ## Límites conocidos
-- Las cuentas no se pueden eliminar.
+- Las cuentas no se pueden eliminar; su saldo se corrige con "Ajustar saldo".
 - El saldo del fondo de emergencia se escribe a mano.
 - Mach y Mercado Pago no tienen importador.
-- Restaurar un respaldo grande puede superar el límite de 250 cambios por guardado.
+- Restaurar un respaldo se hace en tandas; si se corta, se repite con el mismo archivo.

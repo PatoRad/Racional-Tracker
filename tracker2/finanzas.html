@@ -80,6 +80,12 @@
   <p id="tx-error" class="error-msg" role="alert" hidden></p>
   <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" id="tx-submit" type="submit">Guardar movimiento</button></div>
 </form></dialog>
+<dialog id="balance-dialog" class="modal"><form method="dialog" id="balance-form" novalidate>
+ <div class="modal-header"><div><span class="eyebrow">MIS CUENTAS</span><h2>Ajustar saldo</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <div class="fields"><label class="span-2">Cuenta<select id="balance-account"></select></label><label class="span-2">Saldo real hoy<input type="text" inputmode="decimal" id="balance-real" placeholder="Ej. 50.000" required></label></div>
+ <p class="muted" id="balance-current"></p><p class="muted">Corrige el saldo inicial. No cuenta como ingreso ni como gasto.</p><p class="error-msg" id="balance-error" role="alert" hidden></p>
+ <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Guardar saldo</button></div>
+</form></dialog>
 <dialog id="account-dialog" class="modal"><form method="dialog" id="account-form" novalidate>
  <div class="modal-header"><div><span class="eyebrow">MIS CUENTAS</span><h2>Añadir cuenta</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
  <div class="fields"><label class="span-2">Nombre de la cuenta<input type="text" id="account-name" maxlength="60" placeholder="Ej. Efectivo" required></label><label>Tipo<select id="account-type"><option value="checking">Banco</option><option value="wallet">Billetera digital</option><option value="cash">Efectivo</option><option value="savings">Ahorro</option></select></label><label>Moneda<select id="account-currency"><option value="CLP">CLP (pesos)</option><option value="USD">USD (dólares)</option></select></label><label>Saldo inicial<input type="text" inputmode="decimal" id="account-opening" value="0" required></label></div>

@@ -86,3 +86,38 @@ test('los montos aceptan puntos de miles y rechazan lo ambiguo', () => {
   assert.equal(Core.parseMinor('10,5', 'USD'), 1050);
   for (const malo of ['10.50', '10,000', '1.0000', '', 'abc']) assert.throws(() => Core.parseMinor(malo));
 });
+
+test('ajustar saldo cambia el saldo inicial y no crea movimientos', () => {
+  const cuentas = [{ id: 'mach', name: 'Mach', type: 'wallet', currency: 'CLP', openingBalance: 0 }];
+  const movs = [{ id: 'mov-1', date: '2026-12-02', type: 'income', amount: 40, accountId: 'mach', category: 'Otros ingresos', note: 'x', source: 'manual' }];
+  const ajustadas = Core.adjustBalance(cuentas, movs, 'mach', 100);
+  assert.equal(Core.calculateBalances(ajustadas, movs).mach, 100);
+  assert.throws(() => Core.adjustBalance(cuentas, movs, 'mach', 10), /no puede ser tan bajo/);
+});
+
+test('restaurar en tandas conserva cuentas extra y llega al contenido del respaldo', () => {
+  const cuenta = id => ({ id, name: id, type: 'wallet', currency: 'CLP', openingBalance: 0 });
+  const mov = (id, amount) => ({ id, date: '2026-12-02', type: 'income', amount, accountId: 'aaa', category: 'Otros ingresos', note: id, source: 'manual' });
+  const actual = { accounts: [cuenta('aaa'), cuenta('extra')], transactions: Array.from({ length: 450 }, (_, i) => mov('viejo-' + i, 1)) };
+  const respaldo = { accounts: [cuenta('aaa')], transactions: Array.from({ length: 430 }, (_, i) => mov('nuevo-' + i, 2)) };
+  const pasos = Core.planRestore(actual, respaldo);
+  let antes = actual;
+  for (const p of pasos) {
+    const ids = new Set(p.transactions.map(t => t.id)), previos = new Set(antes.transactions.map(t => t.id));
+    const cambios = [...ids].filter(i => !previos.has(i)).length + [...previos].filter(i => !ids.has(i)).length;
+    assert.ok(cambios <= 200);
+    antes = p;
+  }
+  assert.deepEqual(antes.transactions, respaldo.transactions);
+  assert.deepEqual(antes.accounts.map(a => a.id), ['aaa', 'extra']);
+});
+
+test('el respaldo incluye ajustes y los respaldos sin ajustes siguen sirviendo', async () => {
+  const Backup = require('../finance-backup.js');
+  const libro = Core.demoData();
+  const ajustes = { presupuesto: { diaPago: 5, tope: 1000, meta: 0, fondo: 0 } };
+  const con = await Backup.importBackup(Core, await Backup.exportBackup(Core, libro, 'demo-only', ajustes));
+  assert.deepEqual(con.settings, ajustes);
+  const sin = await Backup.importBackup(Core, await Backup.exportBackup(Core, libro));
+  assert.equal(sin.settings, undefined);
+});

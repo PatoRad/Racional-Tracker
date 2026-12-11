@@ -37,6 +37,8 @@ async function saveState(accounts,transactions){
   throw error;
  }finally{writing=false;}
 }
+// Puente para el importador de cartolas; no se expone en la sesión privada.
+if(!live)window.Tracker2App=Object.freeze({read:()=>current,save:saveState,setMonth:m=>{month=m},toast:t=>showToast(t)});
 function setPage(next){if(!titles[next])return;page=next;accountFilter='all';closeDrawer();render();$('main').focus({preventScroll:true});}
 function openDrawer(){if(drawerOpen)return;navLastFocus=document.activeElement;drawerOpen=true;const d=$('drawer');d.inert=false;d.setAttribute('aria-hidden','false');d.classList.add('open');$('drawer-backdrop').hidden=false;$('menu-toggle').setAttribute('aria-expanded','true');$('menu-toggle').setAttribute('aria-label','Cerrar navegación');d.querySelector('.nav-entry.active')?.focus();}
 function closeDrawer(){if(!drawerOpen)return;drawerOpen=false;const d=$('drawer');d.classList.remove('open');d.inert=true;d.setAttribute('aria-hidden','true');$('drawer-backdrop').hidden=true;$('menu-toggle').setAttribute('aria-expanded','false');$('menu-toggle').setAttribute('aria-label','Abrir navegación');navLastFocus?.focus?.();}

@@ -1,0 +1,101 @@
+/* Pantalla de importación: leer, revisar y recién entonces guardar. Solo en la demo local. */
+(function () {
+  'use strict';
+  const app = window.Tracker2App;
+  if (!app) return;
+  const Core = window.FinanceCore, Cartola = window.CartolaSantander;
+  const $ = id => document.getElementById(id);
+  let pendiente = null;
+
+  const newId = () => 'imp-' + Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  const dialog = $('import-dialog');
+
+  function limpiar() {
+    pendiente = null;
+    $('import-password').value = '';
+    $('import-preview').replaceChildren();
+    $('import-summary').textContent = '';
+    $('import-error').hidden = true;
+    $('import-confirm').disabled = true;
+  }
+  function error(message) {
+    $('import-error').textContent = message;
+    $('import-error').hidden = false;
+  }
+
+  // Cuenta "Santander" existente, o una nueva que parte con el saldo inicial de la cartola.
+  function cuentaDestino(cartola, accounts) {
+    const existente = accounts.find(a => a.name === 'Santander' && a.currency === 'CLP');
+    if (existente) return { account: existente, accounts };
+    const account = { id: 'santander', name: 'Santander', type: 'checking', currency: 'CLP', openingBalance: Math.max(0, cartola.saldoInicial) };
+    return { account, accounts: Core.addAccount(accounts, app.read().transactions, account) };
+  }
+
+  function fila(tx) {
+    const row = document.createElement('div');
+    row.className = 'list-row';
+    const main = document.createElement('div');
+    main.className = 'tx-main';
+    const title = document.createElement('strong');
+    title.textContent = tx.note;
+    const date = document.createElement('span');
+    date.textContent = tx.date;
+    main.append(title, date);
+    const amount = document.createElement('span');
+    amount.className = 'tx-amount ' + (tx.type === 'expense' ? 'negative' : 'positive');
+    amount.textContent = (tx.type === 'expense' ? '−' : '+') + Core.formatMinor(tx.amount);
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', 'Categoría de ' + tx.note);
+    for (const c of Core.CATEGORY[tx.type]) select.add(new Option(c, c, false, c === tx.category));
+    select.addEventListener('change', () => { tx.category = select.value; });
+    row.append(main, amount, select);
+    return row;
+  }
+
+  async function leer() {
+    const file = $('import-file').files[0];
+    const password = $('import-password').value;
+    $('import-error').hidden = true;
+    $('import-confirm').disabled = true;
+    $('import-preview').replaceChildren();
+    pendiente = null;
+    if (!file) return;
+    try {
+      if (!window.CartolaPdf) throw new Error('El lector de PDF aún no carga; intenta de nuevo');
+      const cartola = Cartola.parse(await window.CartolaPdf.leer(file, password || undefined));
+      const { account, accounts } = cuentaDestino(cartola, app.read().accounts);
+      const nuevos = Cartola.toTransactions(cartola, account.id, app.read().transactions, newId);
+      const repetidos = cartola.movimientos.length - nuevos.length;
+      $('import-summary').textContent =
+        `${cartola.desde} a ${cartola.hasta}: entradas ${Core.formatMinor(cartola.entradas)}, salidas ${Core.formatMinor(cartola.salidas)}. ` +
+        `Cuadra con el banco. ${nuevos.length} movimientos nuevos y ${repetidos} ya importados.`;
+      $('import-preview').append(...nuevos.map(fila));
+      pendiente = { accounts, nuevos, mes: cartola.hasta.slice(0, 7) };
+      $('import-confirm').disabled = nuevos.length === 0;
+    } catch (e) {
+      $('import-summary').textContent = '';
+      if (e.name === 'PasswordException') error(password ? 'La clave no abrió el PDF.' : 'El PDF tiene clave: escríbela y presiona "Leer cartola".');
+      else error(e.message || 'No se pudo leer el archivo');
+    }
+  }
+
+  $('import-open').addEventListener('click', () => { $('import-file').value = ''; limpiar(); dialog.showModal(); });
+  $('import-file').addEventListener('change', leer);
+  $('import-read').addEventListener('click', leer);
+  dialog.addEventListener('close', limpiar);
+  $('import-confirm').addEventListener('click', async () => {
+    if (!pendiente) return;
+    $('import-confirm').disabled = true;
+    try {
+      const { accounts, nuevos, mes } = pendiente;
+      const transactions = app.read().transactions.concat(nuevos);
+      Core.validateLedger(accounts, transactions);
+      app.setMonth(mes);
+      await app.save(accounts, transactions);
+      dialog.close();
+      app.toast(`${nuevos.length} movimientos importados`);
+    } catch (e) {
+      error(e.message || 'No se pudo importar');
+    }
+  });
+})();

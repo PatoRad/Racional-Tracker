@@ -13,6 +13,9 @@
 <script defer src="finance-backup.js"></script>
 <script defer src="finance-investments.js"></script>
 <script defer src="app.js"></script>
+<script defer src="cartola-santander.js"></script>
+<script type="module" src="cartola-pdf.mjs"></script>
+<script defer src="cartola-ui.js"></script>
 </head>
 <body>
 <div class="app-shell">
@@ -36,7 +39,7 @@
     <div class="drawer-bottom"><button data-page="configuracion" class="nav-entry"><span aria-hidden="true">⚙</span> Configuración</button><p>Versión experimental · Sin conexión a Firebase ni bancos</p></div>
   </aside>
   <main class="main-content" id="main" tabindex="-1">
-    <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
+    <div class="page-heading"><div><span class="eyebrow">RESUMEN FINANCIERO</span><h1 id="page-title">Inicio</h1><p class="muted" id="page-subtitle">Consulta cómo se distribuye tu dinero.</p></div><div class="heading-actions"><label for="month-selector" class="sr-only">Mes del análisis</label><input id="month-selector" type="month" min="2000-01" max="2100-12" value="2026-11"><button id="import-open" type="button" class="btn btn-secondary">Importar cartola</button><button id="new-transaction" type="button" class="btn btn-primary">+ Nuevo movimiento</button></div></div>
     <div id="banner" class="banner">Vista experimental: todos los montos son ficticios. Puedes exportar un respaldo JSON desde Configuración; no hay conexión con datos reales.</div>
     <div id="page-content" aria-live="polite"></div>
     <footer class="site-footer">Racional Tracker 2.0 · Prototipo aislado sin conexión a datos reales · CLP / USD</footer>
@@ -66,6 +69,15 @@
  <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="submit">Crear cuenta</button></div>
 </form></dialog>
 <dialog id="confirm-dialog" class="modal confirm-modal"><div class="modal-header"><h2>Eliminar movimiento</h2><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div><p>Este movimiento se eliminará solo de la demostración. ¿Deseas continuar?</p><div class="modal-actions"><button type="button" class="btn btn-secondary modal-close">Cancelar</button><button type="button" class="btn btn-danger" id="confirm-delete">Eliminar</button></div></dialog>
+<dialog id="import-dialog" class="modal">
+ <div class="modal-header"><div><span class="eyebrow">SANTANDER</span><h2>Importar cartola</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
+ <p class="muted">El PDF se lee en este equipo y no se envía a ningún servidor. En esta demo, lo importado se borra al cerrar o recargar.</p>
+ <div class="fields"><label class="span-2">Cartola en PDF<input type="file" id="import-file" accept="application/pdf,.pdf"></label><label class="span-2">Clave del PDF (solo si tiene)<input type="password" id="import-password" autocomplete="off"></label></div>
+ <div class="button-row"><button type="button" class="btn btn-secondary btn-small" id="import-read">Leer cartola</button></div>
+ <p class="helper" id="import-summary" role="status"></p><p class="error-msg" id="import-error" role="alert" hidden></p>
+ <div class="list" id="import-preview"></div>
+ <div class="modal-actions"><button class="btn btn-secondary modal-close" type="button">Cancelar</button><button class="btn btn-primary" type="button" id="import-confirm" disabled>Importar</button></div>
+</dialog>
 <input type="file" id="backup-file" accept="application/json,.json" hidden>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>

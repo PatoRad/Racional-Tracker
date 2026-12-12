@@ -62,7 +62,7 @@ npm run test:security    # reglas contra el emulador (proyecto demo, loopback:80
   lo autoriza y lo hace el dueño
 - Cambios pequeños y de a uno, con pruebas. No reformatear archivos completos.
   Sin bundlers ni frameworks
-- Interfaz y textos en español (Chile). Tema oscuro, acento dorado `--gold`
+- Interfaz y textos en español (Chile). Tema oscuro y acento morado igual que Finanzas personales (la variable CSS se sigue llamando `--gold`)
 - Insertar texto de usuario con escape o `textContent`, nunca `innerHTML` crudo
 - Pruebas solo con datos sintéticos y el emulador. Servir local NO aísla: el cliente apunta
   al proyecto real

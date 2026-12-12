@@ -503,7 +503,7 @@ const parseFechaHora = r => {
 };
 
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const TYPE_COLORS = {aporte:'var(--gold)',compra:'var(--blue)',venta:'var(--red)',rendimiento:'#b794f6',dividendo:'var(--green)',retiro:'var(--red)',comision:'var(--muted)',rebalanceo:'var(--muted)'};
+const TYPE_COLORS = {aporte:'var(--gold)',compra:'var(--blue)',venta:'var(--red)',rendimiento:'#e2b4ff',dividendo:'var(--green)',retiro:'var(--red)',comision:'var(--muted)',rebalanceo:'var(--muted)'};
 const TYPE_LABELS = {aporte:'Depósito',compra:'Compra',venta:'Venta',rendimiento:'Rendimiento',dividendo:'Dividendo',retiro:'Retiro',comision:'Comisión',rebalanceo:'Rebalanceo'};
 const TYPE_SIGN   = {aporte:'+',compra:'+',venta:'−',rendimiento:r=>r.monto>=0?'+':'−',dividendo:'+',retiro:'−',comision:'−',rebalanceo:'±'};
 
@@ -918,10 +918,10 @@ function renderPortafolio() {
     ]},
     options:{
       responsive:true,maintainAspectRatio:false,
-      plugins:{ legend:{ display:true, labels:{color:'#8b8f9c',font:{family:'Inter',size:11},boxWidth:10,padding:14} } },
+      plugins:{ legend:{ display:true, labels:{color:'#b7abc6',font:{family:'system-ui',size:11},boxWidth:10,padding:14} } },
       scales:{
-        x:{ticks:{color:'#8b8f9c',font:{family:'Inter',size:11}},grid:{color:'rgba(255,255,255,.05)'}},
-        y:{ticks:{color:'#8b8f9c',font:{family:'JetBrains Mono',size:11},callback:v=>v+'%'},grid:{color:'rgba(255,255,255,.05)'},max:45}
+        x:{ticks:{color:'#b7abc6',font:{family:'system-ui',size:11}},grid:{color:'rgba(255,255,255,.05)'}},
+        y:{ticks:{color:'#b7abc6',font:{family:'system-ui',size:11},callback:v=>v+'%'},grid:{color:'rgba(255,255,255,.05)'},max:45}
       }
     }
   });
@@ -1124,17 +1124,17 @@ function renderRendimiento() {
     lineChart = new Chart(document.getElementById('line-canvas'),{
       type:'line',
       data:{ labels, datasets:[
-        {label:'Capital neto (depósitos − retiros)',data:aportado,borderColor:'#565b68',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:0,pointHoverRadius:4},
-        {label:'Valor estimado',data:valorSerie,borderColor:'#c9a34e',backgroundColor:'rgba(201,163,78,.08)',fill:true,tension:.3,pointRadius:0,pointHoverRadius:4,pointBackgroundColor:'#c9a34e'},
+        {label:'Capital neto (depósitos − retiros)',data:aportado,borderColor:'#897e98',backgroundColor:'transparent',borderDash:[4,3],tension:.3,pointRadius:0,pointHoverRadius:4},
+        {label:'Valor estimado',data:valorSerie,borderColor:'#ac7cf4',backgroundColor:'rgba(172,124,244,.1)',fill:true,tension:.3,pointRadius:0,pointHoverRadius:4,pointBackgroundColor:'#ac7cf4'},
         ...(mercadoSerie.some(v => v !== null) ? [{label:'Valor de mercado (Racional)',data:mercadoSerie,borderColor:'#7aa2f7',backgroundColor:'#7aa2f7',spanGaps:true,tension:.2,pointRadius:5,pointHoverRadius:7,borderWidth:2}] : []),
       ]},
       options:{
         responsive:true,maintainAspectRatio:false,
-        plugins:{legend:{display:true,labels:{color:'#8b8f9c',font:{family:'Inter',size:11},boxWidth:10}},
+        plugins:{legend:{display:true,labels:{color:'#b7abc6',font:{family:'system-ui',size:11},boxWidth:10}},
           tooltip:{callbacks:{title:items => { const t = items.length ? nombreMes(claves[items[0].dataIndex]) : ''; return t.charAt(0).toUpperCase() + t.slice(1); }}}},
         scales:{
-          x:{ticks:{color:'#8b8f9c',font:{family:'Inter',size:10},maxRotation:45,autoSkip:true},grid:{color:'rgba(255,255,255,.05)'}},
-          y:{ticks:{color:'#8b8f9c',font:{family:'JetBrains Mono',size:11},callback:v=>'$'+v},grid:{color:'rgba(255,255,255,.05)'}}
+          x:{ticks:{color:'#b7abc6',font:{family:'system-ui',size:10},maxRotation:45,autoSkip:true},grid:{color:'rgba(255,255,255,.05)'}},
+          y:{ticks:{color:'#b7abc6',font:{family:'system-ui',size:11},callback:v=>'$'+v},grid:{color:'rgba(255,255,255,.05)'}}
         }
       }
     });

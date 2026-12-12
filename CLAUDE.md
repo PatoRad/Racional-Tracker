@@ -7,7 +7,7 @@ Este repositorio es público: no escribas aquí (ni en issues, PRs o comentarios
 personales, montos reales, respaldos, tokens ni credenciales.
 
 ## Arquitectura
-- `index.html`: interfaz, CSS y cálculos (KPIs, tabla, gráficos, XIRR, costo promedio).
+- `index.html`: interfaz y CSS. `app.js`: cálculos y lógica (KPIs, tabla, gráficos, XIRR, costo promedio).
   `totales()` es la única fuente de los totales; KPIs, gráficos y XIRR la usan
 - `catalogo.js`: única fuente de los ETF (objetivo, nombre, color), los tipos de movimiento y
   `validarMovimiento`. `firestore.rules` repite ETF, tipos y campos: `tests/catalogo.test.cjs` vigila que coincidan
@@ -18,7 +18,7 @@ personales, montos reales, respaldos, tokens ni credenciales.
   de Racional), aparte de los movimientos y sin `revision`. Los lee y guarda `AccountStore`
   (misma protección por sesión) y llegan a la pantalla por `onState`, igual que los movimientos.
   Ganancia real, historial y XIRR cortan en `corteValuacion` (fin del día guardado, sin pasar del
-  fin de su mes): un depósito posterior no se resta La tarjeta de Portafolio muestra valor
+  fin de su mes): un depósito posterior no se resta. La tarjeta de Portafolio muestra valor
   de mercado, ganancia real y el ETF con mayor brecha (`recomendarCompra`;
   con menos de 1 punto de diferencia gana el de menor peso, igual que la skill `rebalanceo-mensual`)
 - `app-config.js`: config pública de App Check (nunca poner secretos aquí)
@@ -30,7 +30,9 @@ personales, montos reales, respaldos, tokens ni credenciales.
   compartido `/libro` debe seguir bloqueado
 - Librerías: Chart.js 4.4.1 y SheetJS 0.18.5 desde cdnjs.cloudflare.com; Firebase desde
   gstatic.com, todas con SRI (`integrity`). No agregar otros orígenes de scripts.
-  `index.html` tiene una CSP en `<meta>`: un origen nuevo exige actualizarla y probar el
+  `index.html` tiene una CSP en `<meta>` sin `'unsafe-inline'` en `script-src`: nada de `<script>` con
+  código ni `onclick=`/`onchange=`/`oninput=`; los controles usan `data-accion`, `data-cambio` o
+  `data-entrada` y su función va en `ACCIONES`, `CAMBIOS` o `ENTRADAS` de `app.js`. Un origen nuevo exige actualizarla y probar el
   login con Google en el sitio publicado
 - Límites: 10.000 movimientos, JSON de 2 MB, 400 cambios atómicos por operación
 

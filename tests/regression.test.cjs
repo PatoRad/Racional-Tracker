@@ -176,9 +176,9 @@ test('la tabla no busca cada fila en toda la lista y sus botones apuntan al movi
   assert.equal(busquedas, 0);
   const html = app.element('tbody').innerHTML;
   for (const fila of html.split('<tr>').slice(1, 20)) {
-    const idx = Number(fila.match(/openEdit\((\d+)\)/)[1]);
+    const idx = Number(fila.match(/data-accion="editar" data-idx="(\d+)"/)[1]);
     assert.ok(fila.includes('>' + app.run('records[' + idx + '].desc') + '<'), 'fila ' + idx);
-    assert.match(fila, new RegExp('eliminar\\(' + idx + '\\)'));
+    assert.ok(fila.includes('data-accion="borrar" data-idx="' + idx + '"'));
   }
 });
 
@@ -194,4 +194,86 @@ test('escribir la meta actualiza el progreso sin redibujar gráficos', async () 
   app.element('meta-inp').value = '';
   app.run('guardarMeta()');
   assert.equal(app.element('prog-wrap').style.display, 'none');
+});
+
+test('rendimiento y rentabilidad simple descuentan comisiones, igual que el valor estimado', async () => {
+  const app = await loadApp([
+    fixture({ monto: 1000 }),
+    fixture({ tipo: 'comision', monto: 50, desc: 'Comisión sintética', fecha: '01/02/2026' })
+  ]);
+  app.run('refresh()');
+  assert.equal(app.element('kv').textContent, '$950.00');
+  assert.equal(app.element('kr').textContent, '-$50.00');
+  assert.equal(app.element('kr-pct').textContent, '-5.00%');
+  assert.match(app.element('stat-row').innerHTML, /Rendimiento neto[\s\S]*-\$50\.00/);
+  assert.match(app.element('stat-row2').innerHTML, /-5\.00%/);
+});
+
+test('XIRR sobre 1000% anual se calcula en vez de quedar en blanco', async () => {
+  // 1000 → 1250 en 31 días: unos 1.270% anual.
+  const app = await loadApp([fixture({ monto: 1000, fecha: '01/01/2026' }),
+    fixture({ tipo: 'rendimiento', monto: 250, desc: 'Ajuste sintético', fecha: '01/02/2026' })]);
+  const x = JSON.parse(JSON.stringify(app.run('calcXIRR()')));
+  assert.ok(x && x.rate > 1000, 'XIRR ' + (x && x.rate));
+  assert.match(app.element('xirr-nota').textContent, /poco confiable/);
+});
+
+test('CSP sin scripts en línea: script-src no permite unsafe-inline y no hay manejadores on*= ni <script> con código', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+  const csp = /<meta http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(html)[1];
+  const scriptSrc = csp.split(';').map(s => s.trim()).find(s => s.startsWith('script-src ')).split(/\s+/);
+  assert.ok(!scriptSrc.includes("'unsafe-inline'"), 'script-src sin unsafe-inline');
+  assert.deepEqual(html.match(/\son[a-z]+\s*=/gi), null);
+  assert.deepEqual(html.match(/<script(?![^>]*\ssrc=)[^>]*>/gi), null, 'todo <script> carga un archivo');
+  assert.match(html, /<script src="app\.js"><\/script>\s*<\/body>/);
+  // El HTML que genera la app tampoco usa manejadores en línea.
+  const app = await loadApp([fixture()]);
+  app.run("valuaciones = [{mes:'2026-12', fecha:'2026-12-01', valores:{VOO:1}}]; refresh();");
+  for (const id of ['tbody', 'valores-historial', 'valores-resumen', 'etf-list', 'costos-body', 'stat-row'])
+    assert.doesNotMatch(app.element(id).innerHTML, /\son[a-z]+\s*=/i, id);
+});
+
+test('cada data-accion, data-cambio y data-entrada tiene su función en el despachador', async () => {
+  const fs = require('node:fs'), path = require('node:path');
+  const app = await loadApp([fixture()]);
+  app.run("valuaciones = [{mes:'2026-12', fecha:'2026-12-01', valores:{VOO:1}}]; refresh();");
+  const fuentes = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') +
+    app.element('tbody').innerHTML + app.element('valores-historial').innerHTML;
+  for (const [attr, mapa] of [['data-accion', 'ACCIONES'], ['data-cambio', 'CAMBIOS'], ['data-entrada', 'ENTRADAS']]) {
+    const nombres = [...fuentes.matchAll(new RegExp(attr + '="([^"]+)"', 'g'))].map(m => m[1]);
+    assert.ok(nombres.length > 0, attr);
+    for (const n of nombres) assert.equal(app.run('typeof ' + mapa + '[' + JSON.stringify(n) + ']'), 'function', attr + '=' + n);
+  }
+});
+
+test('el despachador llama a la acción del elemento más cercano y respeta el fondo del modal', async () => {
+  const app = await loadApp([fixture({monto:100}), fixture({monto:50, fecha:'02/01/2026'})], {confirm:false});
+  const el = (attrs, dataset = {}) => ({getAttribute: a => attrs[a], dataset});
+  const evento = target => ({target: {closest: () => target}, preventDefault() {}});
+  app.run('var clickDe = despachar(ACCIONES, "data-accion")');
+  // Borrar la fila 1 (cancelado por confirm:false): debe preguntar por ese movimiento.
+  app.context.__e = evento(el({'data-accion':'borrar'}, {idx:'1'}));
+  app.run('clickDe(__e)');
+  assert.match(app.calls.confirmations.at(-1), /\$50\.00/);
+  // Fondo del modal: solo cierra si el clic fue en el propio fondo.
+  app.run('openEdit(0)');
+  assert.equal(app.element('m-etf-otro-wrap').style.display, 'none');
+  const fondo = el({'data-accion':'fondoModal'});
+  app.context.__e = evento(fondo);
+  app.run('clickDe(__e)');
+  assert.equal(app.run('editIdx'), 0, 'clic dentro del modal no lo cierra');
+  fondo.closest = () => fondo;
+  app.context.__e = {target: fondo, preventDefault() {}};
+  app.run('clickDe(__e)');
+  assert.equal(app.run('editIdx'), -1, 'clic en el fondo lo cierra');
+  // Un nombre desconocido o heredado de Object.prototype no ejecuta nada ni falla.
+  for (const n of ['noExiste', 'constructor', 'toString', '__proto__']) {
+    app.context.__e = evento(el({'data-accion':n}));
+    assert.doesNotThrow(() => app.run('clickDe(__e)'), n);
+  }
+  // Cambio: mostrar "Otro" en el modal.
+  app.context.__e = evento(Object.assign(el({'data-cambio':'mostrarOtroModal'}), {value:'OTRO'}));
+  app.run('despachar(CAMBIOS, "data-cambio")(__e)');
+  assert.equal(app.element('m-etf-otro-wrap').style.display, '');
 });

@@ -17,7 +17,7 @@ test('la tarjeta usa el CLP y el TC del último depósito y el valor de mercado 
   assert.equal(Number(app.element('proy-clp').value), 50000);
   assert.equal(Number(app.element('proy-tc').value), 1000);
   let html = app.element('proy-tabla').innerHTML;
-  for (const t of ['10','25','40','Aportado','4% anual','6% anual','8% anual']) assert.ok(html.includes(t), t);
+  for (const t of ['10','25','40','Sin rentabilidad','4% anual','6% anual','8% anual']) assert.ok(html.includes(t), t);
   // 75 USD iniciales + 50 USD/mes por 10 años: el aportado es 6.075.
   assert.ok(html.includes('$6,075.00'));
   assert.match(app.element('proy-nota').textContent, /\(valor estimado\)/);
@@ -62,4 +62,12 @@ test('constancia: la tarjeta muestra 12 meses y el resumen', async () => {
   assert.equal((app.element('const-meses').innerHTML.match(/class="const-mes/g) || []).length, 12);
   assert.match(app.element('const-nota').textContent, /Racha actual: \d+ mes/);
   assert.match(app.element('const-nota').textContent, /desde noviembre de 2026/);
+});
+
+test('constancia: un depósito con fecha futura no cuenta', async () => {
+  const app = await loadApp([fixture({fecha:'10/11/2026'}), fixture({fecha:'10/12/2026'}), fixture({fecha:'10/01/2062'})]);
+  const c = JSON.parse(JSON.stringify(app.run('constancia(new Date(2026,11,15))')));
+  assert.equal(c.conDeposito, 2);
+  assert.equal(c.total, 2);
+  assert.equal(c.racha, 2);
 });

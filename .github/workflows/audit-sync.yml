@@ -38,7 +38,7 @@ jobs:
       - name: Verificar aplicación y excluir herramientas de prueba
         shell: bash
         run: |
-          for asset in index.html catalogo.js account-store.js app-config.js tracker2/finanzas.html tracker2/app.js tracker2/lib/pdf.min.mjs tracker2/lib/pdf.worker.min.mjs; do
+          for asset in index.html app.js catalogo.js account-store.js app-config.js tracker2/finanzas.html tracker2/app.js tracker2/lib/pdf.min.mjs tracker2/lib/pdf.worker.min.mjs; do
             cmp "$asset" "_site/$asset"
           done
           for item in README.md CLAUDE.md docs tests package.json package-lock.json firebase.json firestore.rules prepare-preview.cjs access-check.js verificar-acceso.html storage-probe.js probar-guardado.html verificar-limite.html tracker2/tests tracker2/index.html tracker2/firestore.production-candidate.rules tracker2/firestore.staging.rules; do

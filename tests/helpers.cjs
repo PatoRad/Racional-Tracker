@@ -71,8 +71,7 @@ class FakeDB {
 const settle=async()=>{for(let i=0;i<3;i++) await new Promise(resolve=>setImmediate(resolve));};
 async function loadApp(initialRecords=[],options={}) {
   const root=path.resolve(__dirname,'..');
-  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-  const source=[...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)].at(-1)[1];
+  const source=fs.readFileSync(path.join(root,'app.js'),'utf8');
   const elements=new Map(), storage=new Map(Object.entries(options.storage||{})), alerts=[], downloads=[], events={};
   const db=new FakeDB(options), uid=options.user===undefined?'user-a':options.user?.uid;
   if(uid) db.seed(uid,initialRecords,initialRecords.length?1:0);
@@ -108,7 +107,7 @@ async function loadApp(initialRecords=[],options={}) {
   });
   vm.runInContext(fs.readFileSync(path.join(root,'catalogo.js'),'utf8'),context);
   vm.runInContext(fs.readFileSync(path.join(root,'account-store.js'),'utf8'),context);
-  vm.runInContext(source,context,{filename:'index.html:inline',timeout:1000});
+  vm.runInContext(source,context,{filename:'app.js',timeout:1000});
   await settle();
   return {context,db,storage,alerts,downloads,calls,events,
     element:getElementById,run:code=>vm.runInContext(code,context,{timeout:1000}),

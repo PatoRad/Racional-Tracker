@@ -23,6 +23,7 @@
 <script defer src="finance-ajustes.js"></script>
 <script defer src="app.js"></script>
 <script defer src="cartola-santander.js"></script>
+  <script defer src="cartola-xlsx.js"></script>
 <script type="module" src="cartola-pdf.mjs"></script>
 <script defer src="clasificar.js"></script>
 <script defer src="cartola-ui.js"></script>
@@ -96,8 +97,8 @@
 <dialog id="confirm-dialog" class="modal confirm-modal"><div class="modal-header"><h2>Eliminar movimiento</h2><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div><p>Se eliminará el movimiento financiero seleccionado. ¿Deseas continuar?</p><div class="modal-actions"><button type="button" class="btn btn-secondary modal-close">Cancelar</button><button type="button" class="btn btn-danger" id="confirm-delete">Eliminar</button></div></dialog>
 <dialog id="import-dialog" class="modal">
  <div class="modal-header"><div><span class="eyebrow">SANTANDER</span><h2>Importar cartola</h2></div><button class="icon-button modal-close" type="button" aria-label="Cerrar">×</button></div>
- <p class="muted">El PDF se lee en este equipo y no se envía a ningún servidor. Los movimientos que confirmes se guardan en tu cuenta.</p>
- <div class="fields"><label class="span-2">Cartola en PDF<input type="file" id="import-file" accept="application/pdf,.pdf"></label><label class="span-2">Clave del PDF (solo si tiene)<input type="password" id="import-password" autocomplete="off"></label></div>
+ <p class="muted">El archivo se lee en este equipo y no se envía a ningún servidor. Los movimientos que confirmes se guardan en tu cuenta.</p>
+ <div class="fields"><label class="span-2">Cartola en PDF, o Excel de "Últimos movimientos"<input type="file" id="import-file" accept="application/pdf,.pdf,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"></label><label class="span-2">Clave del PDF (solo si tiene)<input type="password" id="import-password" autocomplete="off"></label></div>
  <div class="button-row"><button type="button" class="btn btn-secondary btn-small" id="import-read">Leer cartola</button></div>
  <p class="helper" id="import-summary" role="status"></p><p class="error-msg" id="import-error" role="alert" hidden></p>
  <div class="list" id="import-preview"></div>

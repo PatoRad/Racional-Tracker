@@ -249,7 +249,9 @@ test('valuaciones ajenas, anónimas o sin claim quedan denegadas',async()=>{
 });
 test('valuaciones rechazan meses, campos, ETFs y montos inválidos',async()=>{
   const db=owner();
-  for(const mes of ['2026-13','2026-00','2026-1','26-12','2026-12-01','abcd-ef'])await assertFails(valRef(db,'user-a',mes).set(valuacion()));
+  for(const mes of ['2026-13','2026-00','2026-1','26-12','2026-12-01','abcd-ef','0001-12','1999-12','1900-01'])await assertFails(valRef(db,'user-a',mes).set(valuacion()));
+  // Mismo límite que validValuation en el cliente: desde 2000-01.
+  for(const mes of ['2000-01','2099-12'])await assertSucceeds(valRef(db,'user-a',mes).set(valuacion()));
   const invalid=[{},{fecha:valuacion().fecha},{valores:valuacion().valores},valuacion({role:'admin'}),valuacion({revision:2}),
     valuacion({valores:{}}),valuacion({valores:{SPY:10}}),valuacion({valores:{VOO:-1}}),valuacion({valores:{VOO:'10'}}),
     valuacion({valores:{VOO:1e12+1}}),valuacion({valores:{VOO:NaN}}),valuacion({valores:[1,2]}),valuacion({valores:'x'}),

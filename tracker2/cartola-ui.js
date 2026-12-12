@@ -69,14 +69,29 @@
     pendiente = null;
     if (!file) return;
     try {
-      if (!window.CartolaPdf) throw new Error('El lector de PDF aún no carga; intenta de nuevo');
-      const cartola = Cartola.parse(await window.CartolaPdf.leer(file, password || undefined));
+      const esExcel = /\.xlsx$/i.test(file.name);
+      let cartola, omitidos = 0, corte = '';
+      if (esExcel) {
+        if (!window.CartolaXlsx) throw new Error('El lector de Excel aún no carga; intenta de nuevo');
+        const completa = window.CartolaXlsx.parseFilas(await window.CartolaXlsx.leerArchivo(file));
+        // Lo que ya vino en una cartola PDF no se repite: del Excel solo entran los días posteriores.
+        const filtrada = window.CartolaXlsx.soloPosterior(completa, app.read().transactions);
+        ({ omitidos, corte } = filtrada);
+        if (!filtrada.cartola) throw new Error('Todos los movimientos del Excel ya están cubiertos por tus cartolas (hasta el ' + corte + ').');
+        cartola = filtrada.cartola;
+      } else {
+        if (!window.CartolaPdf) throw new Error('El lector de PDF aún no carga; intenta de nuevo');
+        cartola = Cartola.parse(await window.CartolaPdf.leer(file, password || undefined));
+      }
       const { account, accounts } = Cartola.cuentaDestino(Core, cartola, app.read().accounts, app.read().transactions);
       const nuevos = Cartola.toTransactions(cartola, account.id, app.read().transactions, newId);
       const repetidos = cartola.movimientos.length - nuevos.length;
       $('import-summary').textContent =
         `${cartola.desde} a ${cartola.hasta}: entradas ${Core.formatMinor(cartola.entradas)}, salidas ${Core.formatMinor(cartola.salidas)}. ` +
-        `Cuadra con el banco. ${nuevos.length} movimientos nuevos y ${repetidos} ya importados.`;
+        (esExcel
+          ? `Los saldos del Excel encadenan. ${nuevos.length} movimientos nuevos, ${repetidos} ya importados` +
+            (omitidos ? ` y ${omitidos} anteriores al ${corte} que ya vienen en tus cartolas.` : '.')
+          : `Cuadra con el banco. ${nuevos.length} movimientos nuevos y ${repetidos} ya importados.`);
       // Si faltan cartolas intermedias o hay movimientos a mano, el saldo de la app diferirá.
       const todos = app.read().transactions.concat(nuevos).filter(t => t.date <= cartola.hasta);
       const saldo = Core.calculateBalances(accounts, todos)[account.id];
